@@ -1,5 +1,6 @@
 import { customScenarios } from './custom'
 import { industries } from './industries'
+import { workshops } from './workshops'
 
 /** Workloads and targets are workshop assumptions, not production observations. */
 export type Scenario = {
@@ -1612,4 +1613,5 @@ export const scenarios: Scenario[] = [
     ],
   },
   ...industries,
+  ...workshops,
 ]

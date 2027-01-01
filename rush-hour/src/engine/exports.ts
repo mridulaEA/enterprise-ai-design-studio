@@ -80,7 +80,7 @@ These figures come from a model of the system, not from the real one.
 - **Traffic profile:** ${run.shape}, seed ${run.seed}, sample target ${run.requested}, ${run.requests} completed.
 - **Load:** ${(run.okRate * 100).toFixed(2)}% worked, and 95 in 100 finished within ${near(run.p95, s.slo.p95)}. ${meets(run, s) ? 'That meets the goal.' : 'That misses the goal.'}
 - **Room to grow:** ${Number.isFinite(a.breaksAt) ? `${first} runs out at about ${fmt(a.breaksAt)} times today’s load.` : 'No limit found.'}
-- **Tests:** ${evals.gate === 'open' ? 'all pass.' : evals.gate === 'blind' ? 'there are none in this design.' : `${evals.failing} of ${evals.results.length} fall short.`}
+- **Tests:** ${evals.gate === 'open' ? 'all pass.' : evals.gate === 'blind' ? 'there are none in this design.' : `${evals.failing} of ${evals.results.length} need improvement or more evidence.`}
 - **Cost:** ${usd(a.tech)} a month for technology (${usd(a.each)} a request)${a.people ? `, and ${usd(a.people)} for people who review` : ''}.
 - **Value:** ${c.payback ? `pays back in about ${c.payback} months, on cautious guesses.` : `does not pay back in ${c.terms.months} months, on cautious guesses.`}
 - **EU AI Act:** ${tier.name.toLowerCase()}. ${tier.why}

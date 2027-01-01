@@ -77,6 +77,16 @@ try {
   await expect(page.getByText(/^0 of [1-9]\d* required reviews routed$/)).toBeVisible()
   await page.getByRole('link', { name: 'FinOps', exact: true }).click()
   await expect(page.locator('.fo-row:not(.fo-labels)')).toHaveCount(5)
+  await page.goto(base + '#/scenarios')
+  await page.getByLabel('Catalog', { exact: true }).selectOption('Incident workshops')
+  await expect(page.getByRole('article')).toHaveCount(12)
+  await page.getByLabel('Industry').selectOption('Semiconductors')
+  await page.getByRole('link', { name: 'Simulate', exact: true }).click()
+  await page.getByRole('link', { name: 'Observability', exact: true }).click()
+  await page.getByRole('button', { name: 'Run outage' }).click()
+  await expect(page.getByLabel('Component outage')).toHaveValue('feature')
+  await page.getByRole('button', { name: 'Restore component' }).click()
+  await expect(page.getByLabel('Component outage')).toHaveValue('')
   expect(unexpected).toEqual([])
   console.log(
     'Pages build passed project-path, local generation, reload, approval outage and provider checks.',

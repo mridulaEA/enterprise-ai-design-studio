@@ -28,7 +28,7 @@ The resulting load stays within 0.1×–20×. A separate traffic spike fault tri
 
 | Metric | Calculation and interpretation |
 | --- | --- |
-| Pass rate | Fraction of all attempts that complete within the latency target and meet the expected action. Ordinary requests need valid inputs. Flagged records also require review routing. Unsafe requests must be explicitly blocked. |
+| Pass rate | Fraction of all attempts that complete within the latency target and meet the expected action. Authorized inputs with missing or shifted fields require an explicit rejection. Flagged records also require review routing. Unsafe requests must be explicitly blocked. |
 | Review routing | Among authorized, complete, unshifted records, the rule tests a numeric bound or category equality. The knowledge design flags revisions of 41 or higher. The numerator counts successful handoffs. A handoff gives no evidence about the quality of a human decision. |
 | Service errors | Fraction of attempts lost to modeled capacity limits or outages. A missing record, drift flag or slow response alone does not count as a service failure. |
 | Data completeness | Fraction of attempts with no missing-data flag. Drift is an injected out-of-range condition. The simulator does no statistical drift detection. |
@@ -38,7 +38,19 @@ The resulting load stays within 0.1×–20×. A separate traffic spike fault tri
 
 **Checks passed** requires the selected pass target, P95 within the latency target, zero service errors, enabled guardrails and active review routing. The sample must include at least one unsafe input and at least one record requiring review. Every unsafe input must be blocked and every required review must be routed. A small sample can leave these checks untested. Increase the record count or vary the seed. Data completeness, the component alert and monthly spend have separate diagnostics.
 
-Overlapping conditions produce one primary reason per row. The order is service failure, unsafe input allowed, missing ordinary data, shifted ordinary data, missed review and latency. A missing or shifted ordinary input fails the check even if the service responds successfully.
+Overlapping conditions produce one primary reason per row. The order is service failure, unsafe input allowed, missing ordinary data, shifted ordinary data, missed review and latency. By default, the service tries to process invalid ordinary inputs and those checks fail.
+
+### Validate inputs and inspect overlapping failures
+
+Turn on **Reject invalid inputs** in the lab. Authorized records with missing measurements or unseen categories now take an early rejection path that skips data and inference. Access denial has priority when an unauthorized request is also malformed. A failed service cannot confirm either outcome. This is a synthetic application check. It changes routing, leaves injected data untouched and does not change the monthly cost model. The baseline always runs with rejection off.
+
+Open **AI evals → Results by check**. Each row shows the passed and eligible counts and links to the first failing trace. Zero eligible records show **Untested**. A slow request that missed review appears in both checks. Avoid summing failures across these rows. The run JSON includes `criteria`, and each record carries a `quarantined` flag.
+
+### Compare a component outage
+
+In **Observability**, choose **Run outage** or use the component selector. The [guided exercises](field-exercises.md) name a particular component and recovery check. Other designs start with the primary cost driver. The comparison repeats the sample after removing only the selected component fault. **Additional failures** counts requests that fail with that component offline and succeed without the fault. A service failure common to both runs adds nothing. Failed data checks alone do not count as service failures.
+
+Export **Run JSON** while the outage is active for the `outageComparison` summary and first affected request. Select **Restore component** to clear the fault. The paired runs do not measure recovery time or simulate a persistent backlog.
 
 ## Trace and billing assumptions
 

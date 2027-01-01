@@ -22,7 +22,8 @@ import { scenarios, type Scenario } from './catalog'
 import { defaults, simulate, type Config } from './engine'
 import { fmt, time, usd, download, providers, failures, details } from './design'
 import { Choice, Input, ModelPicker, Toggle, type Settings } from './Controls'
-import { experiment, initialLab, type LabInput } from './experiments'
+import { workshopFor } from './workshops'
+import { compareOutage, experiment, initialLab, type LabInput } from './experiments'
 import { FinOps } from './FinOps'
 import { LiveEvaluation } from './LiveRun'
 import { evaluationBatch } from './live'
@@ -204,7 +205,7 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
   const path = (scenario: Scenario, id: string) => '#/lab/' + scenario.id + '/' + id
   const output = useMemo(() => experiment(s, c, a), [s, c, a])
   const base = useMemo(
-    () => experiment(s, { ...defaults(s), generated: c.generated }, a),
+    () => experiment(s, { ...defaults(s), generated: c.generated }, { ...a, validateInputs: false }),
     [s, a, c.generated],
   )
   const { rows, p95, passRate, safetyRate, coverage, errorRate, unitCost, alerts } = output
@@ -214,6 +215,10 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
   const parts = details(s, c)
   const graph = stats.architecture,
     partKeys = graph.keys
+  const comparison = useMemo(() => compareOutage(s, c, a, output), [s, c, a, output])
+  const exercise = !c.generated ? workshopFor(s)?.incident : undefined
+  const drillNode =
+    stats.fault ?? (exercise && graph.byId[exercise.node] ? exercise.node : graph.finops.node)
   const batch = import.meta.env.MODE === 'pages' ? null : evaluationBatch(rows, graph)
   const failed = rows.filter((r) => !r.passed)
   const options = scenarios.filter((x) => group === 'All industries' || x.industry === group)
@@ -266,6 +271,7 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
           inputs: a,
           simulated: true,
           checksPassed: isReady,
+          outageComparison: comparison,
           ...output,
         },
         null,
@@ -291,6 +297,7 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
           'Drift',
           'Unsafe',
           'Blocked',
+          'Rejected invalid input',
           'Service error',
           'Passed',
           'Reason',
@@ -314,6 +321,7 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
           r.drift,
           r.unsafe,
           r.blocked,
+          r.quarantined,
           r.failed,
           r.passed,
           r.reason,
@@ -328,7 +336,12 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
       'text/csv',
     )
   }
-  const numberField = (k: Exclude<keyof LabInput, 'profile'>, text: string, min = 0, max = 100) => (
+  const numberField = (
+    k: Exclude<keyof LabInput, 'profile' | 'validateInputs'>,
+    text: string,
+    min = 0,
+    max = 100,
+  ) => (
     <label className="input-stack">
       {text}
       <input
@@ -479,6 +492,15 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
             {numberField('target', 'Pass target %', 1, 100)}
           </div>
           <div>
+            <label className="switch">
+              <span>Reject invalid inputs</span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={a.validateInputs === true}
+                onChange={(e) => configure({ ...a, validateInputs: e.target.checked })}
+              />
+            </label>
             <Toggle c={c} set={set} k="guardrails" />
             <Toggle c={c} set={set} k="failover" />
           </div>
@@ -630,9 +652,47 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
                 </div>
                 <p>
                   Baseline uses this scenario’s original design with the same data seed, profile and
-                  injected data conditions. A correct refusal passes. A failed request, excessive latency,
-                  unblocked unsafe input or invalid ordinary record fails.
+                  injected data conditions, with input rejection off. A correct refusal passes. Turn on
+                  Reject invalid inputs to quarantine missing or shifted records before inference.
                 </p>
+                <details className="lab-note assertion-details">
+                  <summary>Results by check</summary>
+                  <p>
+                    Each check counts eligible requests only. A single request can fail several checks. Open
+                    the first failure to inspect its trace.
+                  </p>
+                  <div className="table-clip">
+                    <table aria-label="Results by check">
+                      <thead>
+                        <tr>
+                          <th>Check</th>
+                          <th>Passed / tested</th>
+                          <th>First failure</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {output.criteria.map((item) => (
+                          <tr key={item.name}>
+                            <td>{item.name}</td>
+                            <td>{item.tested ? item.passed + ' / ' + item.tested : 'Untested'}</td>
+                            <td>
+                              {item.firstFailure ? (
+                                <button
+                                  className="trace-link"
+                                  onClick={() => selectTrace(item.firstFailure!)}
+                                >
+                                  {item.firstFailure}
+                                </button>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
                 <h3>{failed.length} failed checks</h3>
                 {Array.from(new Set(failed.map((r) => r.reason))).map((reason) => (
                   <div key={reason} className="case-row">
@@ -681,6 +741,48 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
                     · Alert above {time(graph.monitoring.thresholdMs)}
                   </p>
                 </div>
+                <section className="lab-note" aria-label="Outage replay">
+                  <div className="run-heading">
+                    <b>Outage replay · {graph.byId[drillNode].label}</b>
+                    <button
+                      className="outline"
+                      disabled={!comparison && !stats.parts[drillNode].demand}
+                      onClick={() => {
+                        set({ nodeFault: comparison ? undefined : drillNode })
+                        mark('')
+                      }}
+                    >
+                      {comparison ? 'Restore component' : 'Run outage'}
+                    </button>
+                  </div>
+                  {comparison ? (
+                    <p aria-live="polite">
+                      <strong>{comparison.additionalFailures} additional failures</strong> across{' '}
+                      {comparison.attempts} requests. {comparison.failuresWithOutage} failed with this
+                      outage and {comparison.failuresWithoutOutage} without it. Both runs use seed {a.seed}{' '}
+                      and the same workload.
+                      {comparison.firstAffected && (
+                        <>
+                          {' '}
+                          <button className="trace-link" onClick={() => mark(comparison.firstAffected!)}>
+                            View {comparison.firstAffected}
+                          </button>
+                        </>
+                      )}
+                    </p>
+                  ) : (
+                    <p>
+                      {stats.parts[drillNode].demand
+                        ? 'Compare the same requests with this component offline. All other settings stay fixed.'
+                        : 'No traffic reaches this component. Reduce cache hits or select an active component.'}
+                    </p>
+                  )}
+                  {exercise?.node === drillNode && (
+                    <p>
+                      <b>Recovery check</b> · {exercise.recovery}
+                    </p>
+                  )}
+                </section>
                 <Timeline rows={rows} show={mark} mark={trace.id} />
                 <div className="legend">
                   <span>Select a bar to inspect a slow request</span>
@@ -695,13 +797,15 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
                 </div>
                 <p>
                   {trace.source} → {s.action} ·{' '}
-                  {trace.blocked
-                    ? 'Blocked'
-                    : trace.failed
-                      ? 'Failed'
-                      : trace.spans.model
-                        ? 'Model path'
-                        : 'Cached response'}{' '}
+                  {trace.quarantined
+                    ? 'Rejected before inference'
+                    : trace.blocked
+                      ? 'Blocked'
+                      : trace.failed
+                        ? 'Failed'
+                        : trace.spans.model
+                          ? 'Model path'
+                          : 'Cached response'}{' '}
                   · {'$' + fmt(trace.cost, 7)} allocated
                 </p>
                 <p>

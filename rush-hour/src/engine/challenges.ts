@@ -36,7 +36,26 @@ export function challengesFor(s: Scenario, p: Pattern, base: Design): Challenge[
       return { done: ran(x, s) && same && calm && home && (x.run?.duplicates ?? 0) === 0, says: x.design.removed.length ? `${x.design.removed.length} safeguards are still missing.` : !home ? 'Text can still leave the region.' : !calm ? 'The setting that caused this has not changed.' : (x.run?.duplicates ?? 0) > 0 ? `${x.run!.duplicates} actions still happen twice.` : score(x.run, s.slo.p95) }
     },
   })
-  out.push({
+  // The lab slider stops at 100×. Some small workloads cannot exhaust a
+  // service at that load, so ask users to measure remaining capacity instead.
+  const maxLoad = 100
+  const atLimit = assess(s, p, { ...plain, load: maxLoad })
+  if (!atLimit.over.length) out.push({
+    id: 'headroom', title: 'Measure headroom at 100×', tab: 'limits',
+    brief: 'Move the load to 100× with all parts in place and no outages. Check which service is closest to capacity.',
+    hint: 'Open Limits and look for the highest utilization at the top of the list.',
+    lesson: 'If the design still fits at the maximum load, record the remaining capacity and check latency separately.',
+    opens: { design: plain },
+    check: ({ design, a }) => {
+      if (design.load < maxLoad - 1e-6) return { done: false, says: 'Set load to 100× first.' }
+      if (design.removed.length || design.faults.length) return { done: false, says: 'Restore all parts and clear injected faults.' }
+      if (a.over.length) return { done: false, says: 'Reset the design and try the original capacity settings.' }
+      const peak = a.worst
+      const says = peak ? `${a.parts.get(peak.part)!.name} has ${fmt(Math.max(0, 1 - peak.share) * 100)}% capacity left.` : 'No applicable service limit.'
+      return { done: true, says }
+    },
+  })
+  else out.push({
     id: 'break', title: 'Find what breaks first', brief: 'Turn up the load until something runs out. Guess which part before you look.', tab: 'limits',
     hint: `Most people guess the servers. Here it is ${firstPart}.`, lesson: 'Adding servers does not help when the limit belongs to somebody else. Find the real limit before you spend.',
     opens: { design: plain }, check: (x) => ({ done: x.a.over.length > 0, says: x.a.over.length ? `${x.a.parts.get(x.a.over[0]!.part)!.name} is over its limit at ${fmt(x.design.load)}×.` : `At ${fmt(x.design.load)}× everything still fits.` }),
@@ -67,8 +86,8 @@ export function challengesFor(s: Scenario, p: Pattern, base: Design): Challenge[
   }
   if (runEvals(s, p, start).gate !== 'open') out.push({
     id: 'gate', title: 'Open the release gate', brief: 'Bring every test up to its target. Do not lower a target to do it.', tab: 'evals',
-    hint: 'Read what failed and fix the causes, one round at a time. A bigger model is the expensive way.', lesson: 'Most mistakes come from a few causes. Finding them beats buying a bigger model.',
-    opens: { design: plain }, check: (x) => ({ done: x.evals.gate === 'open', says: x.evals.gate === 'blind' ? 'There are no tests in this design.' : x.evals.gate === 'open' ? 'Every test passes.' : `${x.evals.failing} of ${x.evals.results.length} fall short.` }),
+    hint: 'Correct the causes of missed targets. Use more cases if the interval is too wide.', lesson: 'A high score from a small sample can still leave too much uncertainty.',
+    opens: { design: plain }, check: (x) => ({ done: x.evals.gate === 'open', says: x.evals.gate === 'blind' ? 'There are no tests in this design.' : x.evals.gate === 'open' ? 'Every test passes.' : `${x.evals.failing} of ${x.evals.results.length} still need improvement or more evidence.` }),
   })
   if (hasLoop(p)) out.push({
     id: 'loop', title: 'Stop a job that never ends', brief: 'The limit on steps has been taken away. Find out what that costs, then put a sensible one back.', tab: 'run',

@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { scenarios, type Scenario } from './catalog'
+import { workshopFor } from './workshops'
 import './library.css'
 
 const families = {
@@ -331,6 +332,7 @@ export function Library() {
   const visible = scenarios.filter((s) => {
     if (scope === 'Reference topics' && !s.reference) return false
     if (scope === 'Enterprise additions' && (s.reference || s.id.startsWith('custom-'))) return false
+    if (scope === 'Incident workshops' && !workshopFor(s)) return false
     if (scope === 'My scenarios' && !s.id.startsWith('custom-')) return false
     const { count, done, started } = progress.get(s.id)!
     const matches = [!started, started && !done, done, count === 5]
@@ -427,14 +429,20 @@ export function Library() {
           value={scope}
           onChange={(e) => selectScope(e.target.value)}
         >
-          {['All designs', 'Reference topics', 'Enterprise additions', 'My scenarios'].map((t) => (
+          {[
+            'All designs',
+            'Reference topics',
+            'Enterprise additions',
+            'Incident workshops',
+            'My scenarios',
+          ].map((t) => (
             <option key={t}>{t}</option>
           ))}
         </select>
         <span role="status">
           {visible.length} of {scenarios.length}
         </span>
-        {filters !== defaults && (
+        {(filters !== defaults || scope !== 'All designs') && (
           <button
             className="lib-reset"
             onClick={() => {
@@ -446,6 +454,12 @@ export function Library() {
           </button>
         )}
       </div>
+      {scope === 'Incident workshops' && (
+        <p className="lib-mute">
+          Select Simulate, open Observability and run the suggested outage. Compare affected requests and
+          check the recovery instructions before restoring the component.
+        </p>
+      )}
       {visible.length ? (
         <div className="lib-grid">
           {visible.map((s) => (

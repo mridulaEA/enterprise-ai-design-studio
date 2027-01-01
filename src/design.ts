@@ -186,7 +186,9 @@ export const controls = [
   ],
 ] as const
 
-export function goals(s: Scenario, c: Config, r: Result) {
+export function goals(s: Scenario, c: Config, r: Result, achieved: readonly number[] = []) {
+  // Serving a fully cached workload exercises neither the primary nor the standby.
+  const modelTraffic = c.failure === 'Model outage' && r.parts.model.demand > 0
   return [
     ['Exercise peak traffic', 'Set the load multiplier to at least 3×.', c.load >= 3],
     [
@@ -196,13 +198,13 @@ export function goals(s: Scenario, c: Config, r: Result) {
     ],
     [
       'Lose the primary model',
-      'Inject a model outage with failover disabled.',
-      c.failure === 'Model outage' && !c.failover,
+      'Set cache hits below 100%, disable failover and inject a model outage. Confirm that requests fail.',
+      modelTraffic && !c.failover && !r.fault && r.error > 0,
     ],
     [
       'Prove the fallback',
-      'Keep the outage active. Enable failover and restore traffic with no errors.',
-      c.failure === 'Model outage' && c.failover && r.error === 0,
+      'First lose the primary model. Keep the outage active, enable failover and serve uncached requests with no errors.',
+      achieved.includes(2) && modelTraffic && c.failover && r.error === 0,
     ],
     [
       'Pass the design review',

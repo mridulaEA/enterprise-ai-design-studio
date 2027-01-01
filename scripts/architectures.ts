@@ -4,6 +4,8 @@ import { scenarios } from '../src/catalog'
 import { condition } from '../src/architecture'
 import { defaults, simulate } from '../src/engine'
 import { details } from '../src/design'
+import { workshops } from '../src/workshops'
+import { compareOutage, experiment, initialLab } from '../src/experiments'
 import { exampleRecord } from '../src/records'
 
 const output = new URL('../docs/architectures.md', import.meta.url)
@@ -170,7 +172,7 @@ const cases = scenarios.map((s, index) => {
   ]
   return { summary, detail }
 })
-assert.equal(cases.length, 100, 'Check the built-in design count')
+assert.equal(cases.length, scenarios.length, 'Check the built-in design count')
 assert.equal(graphKeys.size, cases.length, 'Two cases have the same directed dependency structure')
 const doc = [
   '# Architecture inventory',
@@ -217,13 +219,68 @@ const doc = [
   '',
 ].join('\n')
 
+const exercises = new URL('../docs/field-exercises.md', import.meta.url)
+const exerciseDoc = [
+  '# Incident workshops',
+  '',
+  'Choose **Scenarios → Catalog → Incident workshops**. Open **Simulate → Observability** and select **Run outage**. Follow the first affected request to see where the trace stops. Restore the component and check the same request again. The recovery instructions describe evidence a real operator would need.',
+  '',
+  'Each link uses the [local server](../README.md#run-locally). Start from a clean design on Azure with steady traffic, seed 42 and 200 attempts. Both passes reuse the same input records and traffic. Existing service failures do not count toward the additional failures. The monthly figures use illustrative rates for the entire design.',
+  '',
+  row('Scenario', 'Industry', 'Component offline', 'Additional failures / 200', 'FinOps driver', '30 days'),
+  row('---', '---', '---', '---:', '---', '---:'),
+  ...workshops.map((s) => {
+    const c = { ...defaults(s), nodeFault: s.incident.node }
+    const a = simulate(s, c).architecture
+    const run = experiment(s, c, initialLab)
+    const replay = compareOutage(s, c, initialLab, run)
+    assert(replay && replay.additionalFailures > 0, 'Inactive workshop fault ' + s.id)
+    return row(
+      '[' + s.title + '](' + url + 'lab/' + s.id + '/observe)',
+      s.industry,
+      a.byId[s.incident.node].label,
+      String(replay.additionalFailures),
+      a.finops.driver,
+      money(simulate(s, defaults(s)).cost),
+    )
+  }),
+  '',
+  '## What to check before restoring service',
+  '',
+  'In **AI evals**, open **Results by check** to distinguish invalid records from failed calls. Enable **Reject invalid inputs** and repeat the experiment. The injected faults in the source data remain visible. Only the simulated response changes.',
+  '',
+  ...workshops.flatMap((s) => {
+    const a = simulate(s, defaults(s)).architecture
+    return [
+      '### ' + s.title,
+      '',
+      s.brief,
+      '',
+      '- **Review rule** · ' + code(condition(a)) + '. ' + s.rule.action,
+      '- **Watch** · ' +
+        a.monitoring.signal +
+        ' above ' +
+        a.monitoring.thresholdMs +
+        ' ms. Check the affected request even when this signal has no samples.',
+      '- **Recovery** · ' + s.incident.recovery,
+      '- **Independent acceptance test** · ' + s.test,
+      '- **Proposed business target** · ' + s.metric + '.',
+      '',
+    ]
+  }),
+  'The outage comparison covers service availability. It cannot establish business correctness, queue recovery time or provider charges. Validate those separately with the people responsible for each workflow.',
+  '',
+].join('\n')
+
 if (process.argv.includes('--check')) {
+  assert.equal(readFileSync(exercises, 'utf8'), exerciseDoc, 'Regenerate docs/field-exercises.md')
   assert(
     readFileSync(output, 'utf8') === doc,
     'Regenerate docs/architectures.md with scripts/architectures.ts',
   )
 } else {
   writeFileSync(output, doc)
+  writeFileSync(exercises, exerciseDoc)
 }
 console.log(
   cases.length + ' scenario baselines and ' + graphKeys.size + ' distinct directed graphs verified.',

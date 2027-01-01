@@ -2,6 +2,8 @@
 
 **Start with a repeatable failure exercise and an independent evaluation set.** Both work with synthetic data and existing exports. They can reveal mistakes in design decisions before the team spends money on infrastructure. Add price reconciliation when there is a reviewed infrastructure plan, and measured traces when there is a running prototype.
 
+The [follow-up engineering review](engineering-review.md) compares six implementations with current studio behavior and links to regression tests.
+
 ## What the review established
 
 We examined nine public implementations at their default-branch revisions on 1 January 2027. The sample covered 71 files, including 12 license or asset notices and 21 automated test files. We traced selected code paths and read the assertions in eight candidates. The inference simulator had profiling benchmarks and a lint workflow. We found no conventional test suite in its file inventory.
