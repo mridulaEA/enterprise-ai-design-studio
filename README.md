@@ -60,10 +60,10 @@ Each case has a dependency graph, sample data, review rule, cost driver and moni
 
 | Area | Details |
 | --- | --- |
-| Reference review | [Page-by-page findings](docs/reference-audit.md) · [152-route inventory](docs/page-index.csv) · [50-topic mapping and extensions](docs/coverage.md) |
-| Design choices | [Uploaded prototype and prior project patterns](docs/studio-review.md) · [Open-source comparison](docs/landscape.md) |
+| Catalog | [50 reference topics and 50 extensions](docs/coverage.md) · [adoption checks for the reference topics](docs/adoption-checks.csv) |
+| Design choices | [Uploaded prototype and prior project patterns](docs/studio-review.md) · [Tools that complement the studio](docs/landscape.md) |
 | Calculations | [Capacity and cost equations](docs/model.md) · [Synthetic records, evals and traces](docs/experiments.md) |
 | Architecture | [React interface](src/main.tsx) · [scenario catalog](src/catalog.ts) · [industry extensions](src/industries.ts) · [local planning rules](src/localAgents.ts) · [capacity planner](src/planner.ts) · [graph contract](blueprint.mjs) · [simulator](src/engine.ts) · [experiment engine](src/experiments.ts) |
 | Pilot planning | [Enterprise hosting and approval gates](docs/enterprise-deployment.md) · [Optional model integration](docs/live-agent.md) · [Third-party notices](public/third-party-notices.txt) |
 
-The screenshots above show Forma. Reference-site captures and private project files are excluded from the application.
+The screenshots above show Forma. Private project files are excluded from the application.

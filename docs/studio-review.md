@@ -4,12 +4,12 @@ The supplied single-file HTML is a useful interaction prototype. Its fifty catal
 
 ## What the uploaded file implements
 
-This is a static reading of the supplied file. It is separate from the [observations of the hosted site](reference-audit.md). The two artifacts may have different implementations.
+This is a static reading of the supplied file.
 
 | Prototype surface | Implementation evidence | Change in Forma |
 | --- | --- | --- |
 | Landing page | The 1×–15× demo varies load and reveals suggested fixes. It has its own simulation logic. | Open the working studio directly. Cost, controls, charts, provider comparisons and local recommendations use the same [calculation](model.md). |
-| Catalog | The `SCENARIOS` array drives 50 cards. `openScenario` looks up a record, writes the lab title and switches the active page. | Each case has a stable route, expected output, source, workload, constraints and test. The [crosswalk](coverage.md) documents the subject mapping. Additional cases cover operations, sectors and lifecycle decisions. |
+| Catalog | The `SCENARIOS` array drives 50 cards. `openScenario` looks up a record, writes the lab title and switches the active page. | Each case has a stable route, expected output, source, workload, constraints and test. The [coverage list](coverage.md) describes every case. Additional cases cover operations, sectors and lifecycle decisions. |
 | Brief | The selected scenario supplies context and a summary. | Inspect risk, acceptance criteria, targets and the selected deployment's component descriptions. A generated design also records its review. |
 | Guided build | One eight-entry `WALK_STEPS` sequence describes employee leave. The same array drives navigation and playback across case changes. | Four stages reflect each selected case. A learning path uses explicit preferences. The employee-leave case and the invoice case have different decisions and failure tests. |
 | Lab | `SKU_OPTIONS` covers six component groups. `getLabMetrics` starts with 6,000 users and scales 336 million tokens by the user ratio and multiplier. The challenge list is shared. Diagram activity uses a timer. | Workload derives from requests per day, cache behavior, calls, tokens or predictions, capacity and peak demand. A separate experiment generates a record and trace for each request. The five capacity and review challenges remain shared. |

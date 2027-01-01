@@ -1,0 +1,51 @@
+scenario,check
+leave,Replay a duplicate leave request and check both the balance and audit trail.
+lectures,"Remove a lecture and verify the deletion reaches chunks, embeddings and caches."
+returns,Rerun a timed-out refund and verify that the customer receives one payment.
+commerce,Change stock after retrieval and require revalidation before a purchase.
+valuation,Compare error by device age after retraining and retain a rollback version.
+on-call,Remove web access and require the assistant to cite an approved runbook or abstain.
+ad-review,Require timestamps and a reviewer decision before any flagged clip is released.
+invoices,Reject self-approval and duplicate payments even during a retry storm.
+trial-review,Tie each claim to a dated source record and flag withdrawn evidence.
+serving,Measure quality and tail latency after changing precision or GPU type.
+failover,Disallow fallback to an unapproved region even while availability degrades.
+research,Require claim-level citations and a visible warning for conflicting evidence.
+wiki,Revoke a document permission and ensure the next answer excludes its content.
+airline,Test that personalized itineraries never enter a shared answer cache.
+analytics,Reject unauthorized columns and enforce a scan budget before execution.
+review,"Require a reproducible finding, scoped access and approval for a proposed change."
+fraud,Measure high-percentile latency and specify the action when features are stale.
+claims,Erase a corrected fact across sessions and verify that no other claimant can recall it.
+reception,"Test consent, an ambiguous appointment request and a safe handoff to staff."
+pages,Sample low-confidence fields for manual review and redact unnecessary ID data.
+digest,Inject a late batch and ensure each opted-in recipient gets at most one digest.
+creative,Block unapproved releases and keep a rights record for every published asset.
+finops,Run a quality regression at the target spend and separate genuine savings from dropped work.
+banking,Measure both false refusals and unsafe approvals for every change to checks.
+ranking,Hide out-of-stock items immediately and compare click-through with a non-personalized holdout.
+tuning,Use an identical held-out dataset across options and gate release on task quality.
+quality,Repeat a rare-defect test with the network disconnected and the quantized model enabled.
+sandbox,Verify separation of student workspaces and expiry of idle execution sessions.
+portals,Pause before submission and require a designated person to confirm the exact filing.
+ownership,Expire obsolete ownership edges and show the evidence behind each remaining link.
+churn,Exclude post-outcome features and compare interventions with a randomized holdout.
+grocery,Check error by store and discount period and preserve manual stock adjustments.
+credit,Review adverse outcomes and reason codes for accuracy and fairness before launch.
+tickets,Send low-confidence or sensitive tickets to a human queue and track the delay.
+eta,Disable a zone during a peak and measure error by route and neighborhood.
+turbine,Measure usable warning time and cap duplicate alerts within a maintenance window.
+imaging,Track delays to human interpretation for missed urgent cases and preserve clinical override.
+translate,"Test language pairs separately, including names and terms whose meaning must be preserved."
+roads,Evaluate conditions by weather and illumination and keep the prior edge model available.
+clicks,Simulate corrupted feedback and verify rollback to a previously validated checkpoint.
+starter,Disconnect mid-response and verify that resuming does not double-bill or duplicate messages.
+pdf,Make a second account request the document and check that access stays denied.
+resume,Require each added claim to trace to user-supplied evidence before export.
+team-chat,Redeliver an event and check both message deduplication and channel-level audience access.
+minutes,Verify participant consent and the recipient list before any transcript is shared.
+travel,"Expire stale weather, validate each card schema and require confirmation for any booking."
+writing,"Reconcile canceled plans, concurrent usage and repeated billing events against one ledger."
+prompts,Trigger a rollback on quality regression and verify that existing sessions stay consistent.
+widget,Attempt a cross-tenant retrieval and prove that an overloaded customer cannot starve others.
+coauthor,Race a proposed AI edit with a human change and ensure the human revision can be recovered.
