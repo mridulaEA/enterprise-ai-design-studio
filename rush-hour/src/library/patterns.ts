@@ -159,6 +159,7 @@ export const patterns: Pattern[] = [
       ocr: p('ocr', 'Page reader', [4, 5], 'knowledge', { core: true }), guard: p('guard', 'Personal data check', [3, 1], 'control'), trace: p('trace', 'AI traces', [5, 1], 'control'), evals: p('evals', 'Release tests', [7, 1], 'control'),
       policy: p('policy', 'Rule checks', [5.6, 5], 'action', { why: 'Totals must add up, dates must make sense and the supplier must exist. Code checks that, not a model.' }), system: p('external', 'System of record', [7.2, 5], 'action', { core: true }), db: p('db', 'Case records', [8.4, 6.2], 'action'), approval: p('approval', 'Review desk', [6.4, 7], 'action'),
     },
+    hubs: { control: 'worker' },
     plan: [
       ask('files', 'a document arrives'), ask('queue', 'joins the line'),
       ask('worker', 'works on the document', { inside: [ask('ocr', 'reads the pages'), ask('guard', 'finds personal data'), model('fills in the fields'), ask('policy', 'checks the rules'), ask('system', 'posts the result', { effect: true, p: '1-reviewRate' }), ask('db', 'saves the case')] }),
@@ -307,6 +308,7 @@ export const patterns: Pattern[] = [
       warehouse: p('warehouse', 'History', [3, 5], 'knowledge', { core: true }), files: p('files', 'Prepared data', [4.6, 5], 'knowledge'), trainer: p('trainer', 'Weekly training', [6.4, 5], 'knowledge'),
       evals: p('evals', 'Morning checks', [4.6, 1], 'control', { why: 'It compares tonight’s numbers with simple common sense before anyone sees them.', without: 'A broken feed would quietly order forty thousand lettuces.' }), trace: p('trace', 'Run records', [6.4, 1], 'control'), gateway: p('modelgw', 'AI gateway', [7.4, 6.4], 'background'), llm: p('model', 'Summary model', [8.6, 6.4], 'background', { model: 'main', why: 'It writes the morning note: what changed, where, and what it might mean.', without: 'People would get a spreadsheet and no story.' }), approval: p('approval', 'Planner', [8.4, 1.4], 'control'),
     },
+    hubs: { control: 'worker', background: 'db' },
     plan: [
       ask('workflow', 'starts the night'), ask('queue', 'lines up the jobs'),
       ask('worker', 'works on one job', { inside: [ask('warehouse', 'gets the history'), ask('files', 'saves prepared data'), ask('scorer', 'makes the forecast', { n: 40 }), ask('db', 'saves the result')] }),
@@ -334,6 +336,7 @@ export const patterns: Pattern[] = [
       queue: p('queue', 'Uncertain pictures', [3, 5], 'knowledge', { why: 'It sends only the pictures the small model was unsure about, when the network allows.', without: 'You would pay to send thousands of hours of nothing.' }), worker: p('worker', 'Picture workers', [4.6, 5], 'knowledge'), gateway: p('modelgw', 'AI gateway', [6.1, 5], 'knowledge'), llm: p('model', 'Large vision model', [7.8, 5], 'knowledge', { model: 'main', why: 'It takes a second, slower look at the hard ones.' }),
       approval: p('approval', 'Inspector', [6.4, 6.8], 'action'), trainer: p('trainer', 'Monthly training', [4.4, 6.8], 'action'), evals: p('evals', 'Model checks', [2.4, 6.8], 'action', { why: 'A new model must beat the old one on saved pictures from every site before it is sent out.' }), identity: p('identity', 'Device identity', [2, 1], 'control', { why: 'Every device proves who it is, so nobody can plug in their own.', without: 'A stranger’s laptop could report “all clear”.' }), trace: p('trace', 'Decision records', [5.6, 1], 'control'), monitor: p('monitor', 'Device health', [3.8, 1], 'control'),
     },
+    hubs: { control: 'box', knowledge: 'box', action: 'worker' },
     plan: [
       ask('box', 'looks and decides'),
       ask('stream', 'reports the result', { later: true }), ask('app', 'updates the control room', { later: true, p: 0.2, inside: [ask('db', 'saves the finding')] }),
@@ -417,6 +420,7 @@ export const patterns: Pattern[] = [
       identity: p('identity', 'Sign-in', [1.8, 1], 'control'), guard: p('guard', 'Guardrails', [3.6, 1], 'control'), trace: p('trace', 'Version history', [5.4, 1], 'control', { why: 'It shows who or what wrote each sentence, from which source, and who changed it.' }), evals: p('evals', 'Release tests', [7.2, 1], 'control'),
       vector: p('vector', 'Approved sources', [3.4, 5], 'knowledge', { core: true }), rerank: p('rerank', 'Reranker', [5, 5], 'knowledge'), files: p('files', 'Document store', [6.6, 5], 'knowledge'), approval: p('approval', 'Named reviewers', [8.2, 5.4], 'action'), system: p('external', 'Publishing system', [8.2, 7], 'action'),
     },
+    hubs: { action: 'judge' },
     plan: [
       ask('app', 'starts a draft', { inside: [
         ask('identity', 'checks who is asking'), ask('guard', 'checks the request'), ask('workflow', 'opens a review'),
@@ -447,6 +451,7 @@ export const patterns: Pattern[] = [
       identity: p('identity', 'Agent identity', [1.5, 1], 'control', { why: 'The agent has its own name and its own narrow rights. It never borrows a developer’s.', without: 'Its work would look like yours, and so would its mistakes.' }), guard: p('guard', 'Secret and licence scan', [3.3, 1], 'control', { why: 'It looks for passwords, unsafe code and copied licences before a person sees the change.', without: 'A key could end up in the history for ever.' }), trace: p('trace', 'AI traces', [5.1, 1], 'control'), evals: p('evals', 'Release tests', [6.9, 1], 'control'),
       vector: p('vector', 'Code search', [3, 5], 'knowledge'), sandbox: p('sandbox', 'Sealed sandbox', [4.6, 5], 'action', { core: true }), tools: p('tools', 'Repository tools', [6.2, 5], 'action', { why: 'It can read the code and open a pull request. There is no tool for merging.' }), system: p('external', 'Code host and build', [7.8, 5], 'action', { core: true }), judge: p('model', 'Reviewing model', [3, 6.8], 'knowledge', { model: 'judge', why: 'A second model reviews the change before a person does, so people see fewer easy mistakes.' }), approval: p('approval', 'Code owner', [7.8, 6.8], 'action'),
     },
+    hubs: { control: 'worker' },
     plan: [
       ask('app', 'takes the task', { inside: [ask('identity', 'checks who is asking')] }), ask('queue', 'joins the line'),
       ask('worker', 'works on the task', { inside: [
@@ -478,6 +483,7 @@ export const patterns: Pattern[] = [
       cache: p('cache', 'Ready lists', [3, 5], 'knowledge'), gateway: p('modelgw', 'AI gateway', [4.8, 5], 'knowledge'), llm: p('model', 'Copy model', [6.6, 5], 'knowledge', { model: 'main', why: 'It writes the line under each item, ahead of time and from real product facts.', without: 'Every shopper would read the same stock sentence.' }), policy: p('policy', 'Shop rules', [8.2, 5], 'action', { why: 'It removes items that are out of stock, unsuitable or not allowed.', without: 'You would recommend things nobody can buy.' }),
       stream: p('stream', 'Click stream', [1.6, 1], 'background'), trainer: p('trainer', 'Daily training', [3.6, 1], 'background'), evals: p('evals', 'Fair trials', [5.6, 1], 'control', { why: 'It gives some shoppers the new model and some the old one, and measures what they really buy.' }), trace: p('trace', 'Decision records', [7.6, 1], 'control'),
     },
+    hubs: { action: 'scorer' },
     plan: [
       ask('edge', 'a page opens'),
       ask('app', 'picks the items', { inside: [
@@ -508,6 +514,7 @@ export const patterns: Pattern[] = [
       gateway: p('modelgw', 'AI gateway', [3.2, 5], 'knowledge'), llm: p('model', 'Explaining model', [4.9, 5], 'knowledge', { model: 'main', why: 'It joins the reading, the history and the manual into one clear note.', without: 'An engineer would get a red light and nothing else.' }), vector: p('vector', 'Manuals and past cases', [6.6, 5], 'knowledge'),
       approval: p('approval', 'Duty engineer', [3.6, 6.8], 'action'), tools: p('tools', 'Tool server', [5.4, 6.8], 'action'), system: p('external', 'Work orders', [7.2, 6.8], 'action'), trainer: p('trainer', 'Retraining', [5, 1], 'control'), evals: p('evals', 'Model checks', [6.8, 1], 'control'), trace: p('trace', 'Decision records', [3.2, 1], 'control'),
     },
+    hubs: { action: 'llm' },
     plan: [
       ask('stream', 'a reading'),
       ask('app', 'checks the reading', { inside: [ask('features', 'compares with the last hour'), ask('scorer', 'is this normal?'), ask('trace', 'keeps the odd ones', { later: true, p: 0.01 }),
@@ -535,6 +542,7 @@ export const patterns: Pattern[] = [
       cases: p('files', 'Saved cases', [3.4, 5], 'knowledge', { core: true, why: 'Real questions, hard questions and every past mistake.', without: 'You would be testing on the three examples you remember.' }), rules: p('policy', 'Checks in code', [5.2, 5], 'knowledge', { why: 'Right tool, right amount, valid format, no personal data. Code is never in a good mood.', without: 'You would pay a model to check things a computer can prove.' }),
       db: p('db', 'Results history', [3.4, 1], 'control'), trace: p('trace', 'AI traces', [5.2, 1], 'control'), approval: p('approval', 'Release owner', [7, 1], 'control', { why: 'A named person opens the gate, and sees what got better and what got worse.' }), monitor: p('monitor', 'Live watch', [8.6, 2], 'control', { why: 'It watches the first real users of a change and rolls it back if they fare worse.' }),
     },
+    hubs: { control: 'runner' },
     plan: [
       ask('workflow', 'a change is proposed', { p: 0.01 }),
       ask('runner', 'runs one case', { inside: [ask('cases', 'gets the case'), model('answers the case'), ask('rules', 'checks the facts'), { to: 'gateway', label: 'asks for a model', p: 0.7, inside: [{ to: 'judge', label: 'marks the answer' }] }, ask('db', 'saves the mark')] }),

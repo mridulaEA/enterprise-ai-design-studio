@@ -75,6 +75,12 @@ export function challengesFor(s: Scenario, p: Pattern, base: Design): Challenge[
     hint: 'Look at the slowest 1 in 100, not the average.', lesson: 'Averages hide loops. A limit on steps and a limit on spend are the two cheapest safeguards an agent can have.',
     opens: { design: { ...plain, knobs: { ...plain.knobs, stepCap: 0 } } }, check: (x) => { const st = start.work.steps; const ok = x.design.knobs.stepCap >= st && x.design.knobs.stepCap <= st * 2 + 1; return { done: ok && ran(x, s), says: x.design.knobs.stepCap === 0 ? 'There is still no limit.' : ok ? score(x.run) : `${x.design.knobs.stepCap} steps. The average job needs ${fmt(st)}.` } },
   })
+  const bare = Object.entries(p.parts).filter(([, x]) => !x.core).map(([id]) => id), money = Math.max(50, +(start.tech * 2 * 1.35).toPrecision(2))
+  out.push({
+    id: 'brief', title: 'Build it from almost nothing', brief: `Every part that can be left out has been. Build it back so that it holds at twice the load, no practice attack gets through, and it costs less than ${usd(money)} a month.`, tab: 'limits',
+    hint: 'Choose the dotted stations one at a time. Ask of each one: what goes wrong without it?', lesson: 'Every part has to earn its place. If you cannot say what breaks without it, leave it out.',
+    opens: { design: { ...plain, load: 2, removed: bare } }, check: (x) => { const bad = x.attacks.filter((t) => t.outcome === 'through' && t.id !== 'supply').length, cheap = x.a.tech <= money; return { done: ran(x, s) && x.design.load >= 1.99 && !bad && cheap && x.design.removed.length < bare.length, says: x.design.load < 1.99 ? 'Set the load to 2× first.' : bad ? `${bad} attacks still get through.` : !cheap ? `It costs ${usd(x.a.tech)}, which is over the budget.` : score(x.run) } },
+  })
   out.push({
     id: 'board', title: 'Win over the review board', brief: 'Nine people read the same evidence. Leave nobody saying no.', tab: 'board',
     hint: 'Each “no” names what would change their mind. Close the ones that block first.', lesson: 'A design is finished when the people who have to live with it agree, not when the diagram looks right.',

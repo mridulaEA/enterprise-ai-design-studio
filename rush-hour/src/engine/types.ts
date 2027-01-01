@@ -68,6 +68,8 @@ export interface Pattern {
   plan: Call[]
   /** Extra lines drawn on the map that are not part of a request, such as a nightly refresh. */
   tracks?: { from: string; to: string; label: string; line: Line }[]
+  /** Where a line joins the rest of the map, when the busiest caller is not the clearest place. */
+  hubs?: Partial<Record<Line, string>>
   defaults: Partial<Workload>
   story: StoryStep[]
   watch: string[]

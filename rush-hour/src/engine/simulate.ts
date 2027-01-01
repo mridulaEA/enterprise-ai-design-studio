@@ -111,6 +111,8 @@ interface Req {
   extra: number; done: number
   /** Jobs run by a durable workflow pick up at the step that failed. */
   durable: boolean
+  /** Work nobody is waiting for, such as a review. It may take as long as it needs. */
+  aside: boolean
 }
 type Wait = number | ((resume: (v: number) => void) => void)
 type Work = Generator<Wait, boolean, number>
@@ -207,7 +209,7 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
     if (p.kind === 'model') { modelCalls++; if (q.gone) modelWaste++ }
     const own = rand.gamma(p.ms, p.product.cv ?? 0.3) * (slow && !useSpare ? slow.by ?? 5 : 1)
     // Models may take most of the time allowed. Everything else is given up on sooner.
-    const limit = p.kind === 'model' ? patience * 0.7 : Math.min(patience * 0.7, Math.max(pause * 2, p.ms * k.giveUp))
+    const limit = p.kind === 'approval' ? Infinity : q.aside ? Math.max(5000, p.ms * k.giveUp) : p.kind === 'model' ? patience * 0.7 : Math.min(patience * 0.7, Math.max(pause * 2, p.ms * k.giveUp))
     let ok = true, why: string | undefined
     if (!c.inside && own > limit) { yield limit; ok = false; why = 'took too long'; if (c.effect && rand.chance(0.7)) q.extra++; const st = l.station; if (st) clock.in(own - limit, () => st.leave()) }
     else {
@@ -277,7 +279,7 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
       if (c.unless && live.has(c.unless)) continue
       const expected = num(c.n, flow, 1)
       const times = (rand.chance(num(c.p, flow, 1)) ? 1 : 0) * (Math.floor(expected) + (rand.chance(expected % 1) ? 1 : 0))
-      if (c.later) { for (let i = 0; i < times; i++) go(one(c, { ...q, spans: null, extra: 0, done: 0, durable: false })); continue }
+      if (c.later) { for (let i = 0; i < times; i++) go(one(c, { ...q, spans: null, extra: 0, done: 0, durable: false, aside: true })); continue }
       if (skip) continue
       for (let i = 0; i < times; i++) {
         let ok = yield* one(c, q)
@@ -291,7 +293,7 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
 
   const arrive = (tries: number) => {
     const id = requests++
-    const q: Req = { id, at: clock.now, gone: false, spans: id % keepEvery === 0 ? [] : null, tries, why: 'failed', extra: 0, done: 0, durable: false }
+    const q: Req = { id, at: clock.now, gone: false, spans: id % keepEvery === 0 ? [] : null, tries, why: 'failed', extra: 0, done: 0, durable: false, aside: false }
     boxOf(clock.now).offered++
     let ended = false
     clock.in(patience, () => {
