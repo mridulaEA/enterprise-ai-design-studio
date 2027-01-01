@@ -58,7 +58,7 @@ The map, the load and the score stay at the top. Choose a station to see what it
 - **Draw it** is a canvas. Start empty or from any pattern, join parts with arrows, and run the drawing as a real system.
 - **Practise an interview** gives you a scenario and asks for four numbers. The right order of size is enough.
 
-A scanned PDF holds pictures of words, so there is nothing to read in it. The page says so.
+A scanned PDF holds pictures of words, so there is nothing to read in it. The page says so. It also says when a file is so long that only the first part was read, and when a file is damaged. A table keeps one row on one line, so a requirement keeps the number your document gave it.
 
 ![Fourteen requirements from a brief, each beside the part of the design that answers it](img/brief.png)
 

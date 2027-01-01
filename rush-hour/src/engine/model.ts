@@ -278,17 +278,22 @@ function tokenUses(parts: Map<string, Part>, work: Workload, design: Design): Us
       const extra = own.reduce((n, x) => n + room(x), 0)
       return [use(pool, { ...allowance, now: allowance.now + extra, next: allowance.next.map(x => x + extra) }, `. Reserved capacity carries the first ${fmt(extra)}`)]
     }
-    // Without overflow, only a second route can take what does not fit.
-    const second = base.now * (k.routes - 1), others = pool.filter(x => !own.includes(x))
+    // Without overflow, only a second vendor or a second route can take what does not fit.
+    const second = k.spare ? base.now : base.now * (k.routes - 1), others = pool.filter(x => !own.includes(x))
     return [
-      ...own.map(x => use([x], { ...allowance, now: room(x) + second, next: [] }, `. Reserved capacity carries the first ${fmt(room(x))}, and the rest ${second ? 'goes to the second route' : 'is turned away'}`)),
+      ...own.map(x => use([x], { ...allowance, now: room(x) + second, next: [] }, `. Reserved capacity carries the first ${fmt(room(x))}, and the rest ${k.spare ? 'goes to the second vendor' : second ? 'goes to the second route' : 'is turned away'}`)),
       ...(others.length ? [use(others, allowance)] : []),
     ]
   })
 }
 
 /** The share of a part's calls that go to its own product, and not to a smaller one. */
-const ownShare = (p: Part) => p.destinations?.find((d) => d.product.id === p.product.id)?.share ?? 1
+const ownShare = (p: Part) => (p.destinations ? p.destinations.find((d) => d.product.id === p.product.id)?.share ?? 0 : 1)
+/** What a million tokens cost in this part of the world, and kept in the region where that was asked for. */
+function tokenPrice(id: string, design: Design, kind: 'in' | 'cached' | 'out'): number {
+  const row = modelRows[id]!, near = design.area === 'eu' ? row.regionalEu ?? row.regional : row.regional
+  return design.knobs.regional && near ? near[kind] : row[kind]
+}
 /** What one call weighs against capacity bought in advance, counted in new input tokens. */
 const bookedWeight = (p: Part, k: Knobs, r: { out: number; cached: number }) => (p.vars.in! + p.vars.cached! * r.cached + p.vars.out! * r.out) * ownShare(p) * (1 - k.batchShare)
 /**
@@ -311,7 +316,7 @@ function book(p: Part, work: Workload, design: Design): Booked | undefined {
   // With nothing moving, the room stands empty and carries all there is.
   const calls = (units * r.tpm) / weight, level = p.vars.peak! > 0 ? calls / (p.vars.peak! * 60) : 1, carries = under(level, work.peak)
   const price = r.month.us * (1 - k.commit) + r.long.us * k.commit, month = p.vars.calls! * weight, room = units * r.tpm * 60 * HOURS
-  const row = modelRows[p.product.id]!, token = (p.vars.in! * row.in + p.vars.cached! * row.cached + p.vars.out! * row.out) * ownShare(p) * (1 - k.batchShare) / 1e6
+  const token = (p.vars.in! * tokenPrice(p.product.id, design, 'in') + p.vars.cached! * tokenPrice(p.product.id, design, 'cached') + p.vars.out! * tokenPrice(p.product.id, design, 'out')) * ownShare(p) * (1 - k.batchShare) / 1e6
   const full = (room / weight) * token
   return { units, unit: r.unit, basis: r.basis, ...(r.source ? { source: r.source } : {}), calls, level, carries, busy: (month * carries) / room, price, usd: units * price, instead: p.vars.calls! * carries * token, even: (units * r.month.us) / full, evenLong: (units * r.long.us) / full, longer: r.longer }
 }
@@ -459,9 +464,7 @@ export function assess(scenario: Scenario, pattern: Pattern, design: Design): As
         // A tuned model also has a price for the hours it is hosted. That line is not about tokens.
         if (model && !model.selfHosted && l.qty.includes('/1000000')) {
           const kind = l.qty.includes('cached') ? 'cached' : l.qty.includes('out') ? 'out' : 'in'
-          const row = modelRows[product.id]!
-          const reg = design.area === 'eu' ? row.regionalEu ?? row.regional : row.regional
-          price = k.regional && reg ? reg[kind] : row[kind]
+          price = tokenPrice(product.id, design, kind)
           if (routed) note = ', ' + pct(share) + ' routed to ' + product.name
           // Reserved capacity is already paid for, so the work it carries costs nothing more.
           const carried = p.booked && product.id === p.product.id ? p.booked.carries : 0

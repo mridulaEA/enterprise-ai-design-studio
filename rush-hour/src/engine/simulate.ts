@@ -114,7 +114,7 @@ class Bucket {
     return true
   }
 }
-interface Live { part: Part; station?: Station; buckets: Bucket[]; booked?: Bucket; calls: number; attempts: number; failed: number; away: number; recent: number[]; openUntil: number }
+interface Live { part: Part; station?: Station; buckets: Bucket[]; booked?: Bucket; second?: Bucket; calls: number; attempts: number; failed: number; away: number; recent: number[]; openUntil: number }
 interface Req {
   id: number; at: number; gone: boolean; spans: Span[] | null; tries: number; why: 'failed' | 'limited'
   /** Actions that happened although the answer was lost, and actions done in this try of a job. */
@@ -167,8 +167,11 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
         ...(k.spare ? { spare: new Bucket(rate / k.routes, 20, weight) } : {}),
       })
     }
-    // Room of its own, counted in calls that go to this product.
-    if (s.booked) l.booked = new Bucket(s.booked.calls * (s.destinations?.find(d => d.product.id === s.product.id)?.share ?? 1) / 60 / each, 10, 1)
+    // Room of its own, counted in calls that go to this product. It is sold by the minute, so a minute of it can go at once.
+    const own = s.destinations?.find(d => d.product.id === s.product.id)
+    if (s.booked) l.booked = new Bucket(s.booked.calls * (own?.share ?? 1) / 60 / each, 60, 1)
+    // With overflow off, the first route has nothing but that room. Only the second one still has an allowance.
+    if (s.booked && !k.spill && !k.spare && k.routes > 1 && own?.allowance) l.second = new Bucket(own.allowance.now * (1 - 1 / k.routes) / 60 / each, 20, tokensPerCall(part, k))
     ;(part.product.caps ?? []).forEach((c, i) => {
       if (!c.rejects) return
       const weight = evaluate(c.use, one)
@@ -225,7 +228,7 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
     // A system that has slowed down can also carry less.
     const weight = (squeeze ? squeeze.by ?? 4 : 1) * (slow && !useSpare ? slow.by ?? 5 : 1)
     const pool = destination && tokenPools.get(destination.product.id)
-    const bucket = useSpare && pool?.spare ? pool.spare : pool?.main
+    const bucket = (useSpare ? pool?.spare ?? l.second : undefined) ?? pool?.main
     const standby = useSpare && k.standby.includes(p.id)
     // Reserved capacity is used first. It is yours, so a cut to the shared allowance does not touch it.
     const room = !useSpare && destination?.product.id === p.product.id ? l.booked : undefined

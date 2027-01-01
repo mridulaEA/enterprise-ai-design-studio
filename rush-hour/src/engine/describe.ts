@@ -32,7 +32,8 @@ const number = (n: string, unit?: string) => Number(n.replace(/,/g, '')) * (unit
 const N = '(\\d[\\d,]*(?:\\.\\d+)?)\\s*(k|thousand|mn?|million|bn|billion)?'
 
 export function describe(text: string): Reading {
-  const t = text.slice(0, 20000), found: Found[] = [], missing: string[] = [], load: Partial<Workload> = {}
+  // Long runs of spaces say nothing, and some of the patterns below would take very long over them.
+  const t = text.slice(0, 20000).replace(/[^\S\n]+|[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').replace(/ ?\n[\n ]*/g, '\n'), found: Found[] = [], missing: string[] = [], load: Partial<Workload> = {}
   const note = (what: string, value: string, from: string) => found.push({ what, value, from: from.trim().slice(0, 90) })
   const scores = new Map<string, { n: number; because: Set<string> }>()
   // “Request for proposal” names the document, not the work.

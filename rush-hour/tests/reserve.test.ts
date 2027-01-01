@@ -40,6 +40,15 @@ describe('capacity of your own', () => {
     const limit = (knobs: Parameters<typeof plain>[2]) => { const { a } = at('fin-reserve', 'aws', { reserve: 0.8, ...knobs }), main = [...a.parts.values()].find((p) => p.booked)!; return a.uses.find((u) => u.kind === 'tokens' && u.part === main.id)!.limit }
     const shut = limit({ spill: false }), open = limit({ spill: true }), two = limit({ spill: false, routes: 2 }); expect(shut).toBeLessThan(open); expect(two).toBeGreaterThan(shut)
   })
+  it('agrees with the run about where the rest goes when overflow is off', () => {
+    const go = (knobs: Parameters<typeof plain>[2], load: number) => { const k = { reserve: 0.5, spill: false, retries: 0, serverStep: 3, capStep: 9, ...knobs }, { a } = at('fin-reserve', 'aws', k, { load }), main = [...a.parts.values()].find((p) => p.booked)!, use = a.uses.find((u) => u.kind === 'tokens' && u.part === main.id)!; return { share: use.share, how: use.how, ok: run('fin-reserve', plain('fin-reserve', 'aws', k, { load }), { requests: 1500 }).okRate } }
+    for (const [knobs, where] of [[{ spare: true }, 'second vendor'], [{ routes: 2 }, 'second route']] as const) { const fits = go(knobs, 2), over = go(knobs, 4); expect(fits.share).toBeLessThan(1); expect(fits.ok).toBeGreaterThan(0.99); expect(fits.how).toContain(where); expect(over.share).toBeGreaterThan(1.5); expect(over.ok).toBeLessThan(0.97) }
+    const alone = go({}, 2); expect(alone.share).toBeGreaterThan(3); expect(alone.ok).toBeLessThan(0.8); expect(alone.how).toContain('turned away')
+  })
+  it('shows the saving that the bill really has, kept in the region or not, and books nothing for work that goes elsewhere', () => {
+    for (const t of ['aws', 'azure', 'gcp'] as const) for (const regional of [false, true]) for (const knobs of [{}, { batchShare: 0.4 }, { smallShare: 0.5 }]) { const s = of('fin-reserve'), d = (k: object) => assess(s.s, s.p, { ...plain('fin-reserve', t, { regional, ...knobs, ...k }), area: 'eu' }), none = d({}), own = d({ reserve: 0.6 }), b = bookedOf(own)!; expect(own.tech, `${t} ${regional}`).toBeCloseTo(none.tech - b.instead + b.usd, 4) }
+    expect(bookedOf(at('fin-reserve', 'azure', { reserve: 0.6, smallShare: 1 }).a)).toBeUndefined()
+  })
   it('reads well for one and for many', () => { expect(unitsOf(45, 'PTU')).toBe('45 PTU'); expect(unitsOf(1, 'block of 1,000 tokens a minute')).toBe('1 block of 1,000 tokens a minute'); expect(unitsOf(1200, 'block of 1,000 tokens a minute')).toBe('1,200 blocks of 1,000 tokens a minute') })
 })
 describe('private links', () => {

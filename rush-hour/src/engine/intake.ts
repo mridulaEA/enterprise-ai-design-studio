@@ -33,17 +33,26 @@ const DUTY = /\b(must|shall|has to|have to|is required|are required|required to|
 const ID = /^\W*((?:[A-Z]{1,5}[-_ ]?)?\d+(?:\.\d+)*|[A-Z]{1,5}[-_ ]?\d+)[.:)]?\s+/
 
 /** Puts lines that were broken by the page width back together, and keeps one item on each line. */
-const join = (text: string) => text.split('\n').reduce<string[]>((out, raw) => {
-  const line = raw.trim(), last = out[out.length - 1]
-  if (!line) { out.push(''); return out }
-  const item = /^([•▪◦‣–*-]\s|#|\(?[a-z0-9]{1,3}[.)]\s|[A-Z]{1,5}[-_]\d)/.test(line)
-  if (last && !item && !/[.!?:;]$/.test(last) && (last.length > 45 || /^[a-z(]/.test(line))) out[out.length - 1] = last.endsWith('-') && /^[a-z]/.test(line) ? last.slice(0, -1) + line : `${last} ${line}`
-  else out.push(line)
+function join(text: string): string[] {
+  const out: string[] = []; let parts: string[] = [], size = 0
+  const close = () => { if (parts.length) out.push(parts.join(' ')); parts = []; size = 0 }
+  for (const raw of text.split('\n')) {
+    const line = raw.trim(), last = parts[parts.length - 1]
+    if (!line) { close(); continue }
+    const item = /^([•▪◦‣–*-]\s|#|\(?[a-z0-9]{1,3}[.)]\s|[A-Z]{1,5}[-_]\d)/.test(line)
+    // Nothing that long is one paragraph, so it is not glued together any further.
+    if (last === undefined || item || size > 4000 || /[.!?:;]$/.test(last) || (size <= 45 && !/^[a-z(]/.test(line))) { close(); parts = [line]; size = line.length; continue }
+    if (last.endsWith('-') && /^[a-z]/.test(line)) parts[parts.length - 1] = last.slice(0, -1) + line; else parts.push(line)
+    size += line.length + 1
+  }
+  close()
   return out
-}, [])
+}
 const sentences = (line: string) => line.split(/(?<=(?:[a-z0-9%)”"]|[A-Z]{2})[.!?])\s+(?=[A-Z“"])/)
 
-const BULLET = /^[•▪◦‣–*#-]+\s*/, MOST = 400
+const BULLET = /^[•▪◦‣–*#-]+\s*/
+/** The most requirements taken from one document. */
+export const MOST = 400
 /** One line of a document, as the requirements in it. A line with a number of its own is one requirement, however many sentences it has. */
 function inLine(line: string): { id: string; text: string; must: boolean }[] {
   const named = ID.exec(line), coded = !!named && /[A-Z]/.test(named[1]!), rest = line.replace(BULLET, '').replace(ID, '').trim()
@@ -153,11 +162,14 @@ export function inOrder<T extends { path: string; size: number }>(list: T[], mos
 export async function gather(list: Entry[], most = MOST_FILES): Promise<{ files: { path: string; text: string }[]; skipped: number }> {
   const files: { path: string; text: string }[] = []
   let size = 0
-  for (const f of inOrder(list, most)) { if (size > MOST_TEXT) break; const text = new TextDecoder('utf-8').decode(await f.read()); size += text.length; files.push({ path: f.path, text }) }
+  for (const f of inOrder(list, most)) {
+    if (size > MOST_TEXT) break
+    try { const text = new TextDecoder('utf-8').decode(await f.read()); size += text.length; files.push({ path: f.path, text }) } catch { /* one damaged file does not spoil the rest. It counts as left out. */ }
+  }
   return { files, skipped: list.length - files.length }
 }
 const CLOUD: [Target, string, RegExp][] = [
-  ['aws', 'AWS', /\bprovider\s+"aws"|\bboto3\b|@aws-sdk\/|aws-cdk|\bbedrock-runtime\b|amazonaws\.com/], ['azure', 'Azure', /\bprovider\s+"azurerm"|\bazure[.-](identity|ai|search|storage|openai)|AzureOpenAI|@azure\//], ['gcp', 'Google Cloud', /\bprovider\s+"google"|google[.-]cloud|\bvertexai\b|@google-cloud\//], ['neutral', 'Kubernetes', /^\s*kind:\s*(Deployment|StatefulSet|HorizontalPodAutoscaler)\b/m],
+  ['aws', 'AWS', /\bprovider\s+"aws"|\bboto3\b|@aws-sdk\/|aws-cdk|\bbedrock-runtime\b|amazonaws\.com/], ['azure', 'Azure', /\bprovider\s+"azurerm"|\bazure[.-](identity|ai|search|storage|openai)|AzureOpenAI|@azure\//], ['gcp', 'Google Cloud', /\bprovider\s+"google"|google[.-]cloud|\bvertexai\b|@google-cloud\//], ['neutral', 'Kubernetes', /^[ \t]*kind:[ \t]*(Deployment|StatefulSet|HorizontalPodAutoscaler)\b/m],
 ]
 export function readRepo(files: { path: string; text: string }[], skipped = 0, label = ''): RepoReading {
   const root = files[0]?.path.includes('/') && files.every((f) => f.path.startsWith(`${files[0]!.path.split('/')[0]}/`)) ? `${files[0]!.path.split('/')[0]}/` : '', short = (p: string) => p.slice(root.length)
@@ -176,7 +188,7 @@ export function readRepo(files: { path: string; text: string }[], skipped = 0, l
     for (const s of r.smells) if (s.text && smells.filter((x) => x.title === s.title && (x.severity === 'low') === practice).length < 4) smells.push({ ...s, path, ...(practice ? { severity: 'low' as const } : {}) })
   }
   if (calls.length) for (const s of readCode(calls.join('\n')).smells) if (!s.text) smells.push({ ...s, line: 0, path: `${calls.length} ${calls.length === 1 ? 'file that calls' : 'files that call'} a model` })
-  const readme = files.find((f) => /^readme\.md$/i.test(short(f.path)))?.text ?? '', title = /^#\s+([^|\n]+)$/m.exec(readme.split('\n').slice(0, 30).join('\n'))?.[1]?.replace(/[*_`[\]]|\(.*?\)|!\[.*?\]/g, '').trim(), about = readme.split(/\n\s*\n/).map((x) => x.replace(/<[^>]+>|!\[.*?\]\(.*?\)|[*_`>#]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/\s+/g, ' ').trim()).find((x) => x.length > 40 && x !== title && x.split('|').length < 3) ?? ''
+  const readme = files.find((f) => /^readme\.md$/i.test(short(f.path)))?.text ?? '', title = /^#\s+([^|\n]+)$/m.exec(readme.slice(0, 4000).split('\n').slice(0, 30).join('\n'))?.[1]?.slice(0, 400).replace(/[*_`[\]]|\([^()]*\)|!\[[^\]]*\]/g, '').trim(), about = readme.slice(0, 40_000).split(/\n[^\S\n]*\n/).map((x) => x.slice(0, 4000).replace(/<[^<>]+>|!\[[^\[\]]*\]\([^()]*\)|[*_`>#]/g, '').replace(/\[([^\[\]]+)\]\([^()]+\)/g, '$1').replace(/\s+/g, ' ').trim()).find((x) => x.length > 40 && x !== title && x.split('|').length < 3) ?? ''
   const clouds = CLOUD.map(([t, n, r]) => ({ t, n, hits: files.filter((f) => r.test(f.text)).length })).filter((c) => c.hits).sort((x, y) => y.hits - x.hits), clues: string[] = []
   const many = (r: RegExp) => files.filter((f) => r.test(f.path)).length, say = (n: number, one: string, more: string) => { if (n) clues.push(n === 1 ? one : `${n} ${more}`) }
   for (const c of clouds) clues.push(`${c.n}, in ${c.hits} ${c.hits === 1 ? 'file' : 'files'}`)

@@ -26,7 +26,7 @@ Some vendors sell room at a model in advance: PTU on Azure, GSU on Google Cloud,
 
 How much of the month it carries comes from a smooth day that has the right average and the right peak. A test compares that formula with adding up a day minute by minute. *Breaks even* is how busy the room has to be before it costs no more than paying by the token. For a one-month order that is close to all day, every day, so it buys certainty more than savings.
 
-The room belongs to the part it was bought for. Anything else that uses the same model still draws on the shared allowance. With overflow off, what does not fit is turned away, unless there is a second route.
+The room belongs to the part it was bought for. Anything else that uses the same model still draws on the shared allowance. With overflow off, what does not fit goes to a second vendor or a second route, and is turned away when there is neither. Room is sold by the minute. Work never comes evenly, so a small system can be turned away in a busy minute although its average fits.
 
 AWS lists reserved prices for earlier models only. For the newest ones we assume the same pattern, and the bill marks it as an assumption.
 

@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { drawingFrom, LINE_OF, problems, type Drawing, type Node } from '../../engine/canvas.ts'
 import { readCode } from '../../engine/codeimport.ts'
 import { describe } from '../../engine/describe.ts'
-import { asks, gist, TOPICS, type Ask, type RepoReading } from '../../engine/intake.ts'
+import { asks, gist, MOST, TOPICS, type Ask, type RepoReading } from '../../engine/intake.ts'
 import { readDocument, READS, Unreadable, type Doc, type Entry } from '../../engine/reader.ts'
 import { TARGETS } from '../../engine/exports.ts'
 import { assess, fmt, newDesign, tokensPerCall, usd } from '../../engine/model.ts'
@@ -48,7 +48,7 @@ function Describe() {
   return <div className="gap big"><form className="pair" onSubmit={(e) => { e.preventDefault(); setDone(true) }}>
     <div className={cx('gap', over && 'over')} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void load(e.dataTransfer.files[0]) }}><label htmlFor="idea"><h2>What should it do?</h2></label><textarea id="idea" rows={9} value={text} onChange={(e) => change(e.target.value)} />
       <div className="row tight"><FilePick accept={READS} onFiles={(l) => void load(l[0])}>Choose a document</FilePick><button type="button" className="quiet" onClick={() => open(SAMPLE_BRIEF.name, SAMPLE_BRIEF.doc)}>Try a sample brief</button></div>
-      <p className="soft" aria-live="polite">{said || (brief ? `${brief.name}: ${brief.pages} ${brief.pages === 1 ? 'page' : 'pages'} read, ${brief.asks.length} ${brief.asks.length === 1 ? 'requirement' : 'requirements'} found. The lines that say the most are above. ${brief.note ?? ''}` : 'PDF, Word, PowerPoint, Excel or text. You can also drop it here. It is read on this page and sent nowhere.')}</p>
+      <p className="soft" aria-live="polite">{said || (brief ? `${brief.name}: ${brief.pages} ${brief.pages === 1 ? 'page' : 'pages'} read, ${brief.asks.length} ${brief.asks.length === 1 ? 'requirement' : 'requirements'} found${brief.asks.length >= MOST ? ', which is the most this page follows. Any later ones are left out' : ''}. The lines that say the most are above. ${brief.note ?? ''}` : 'PDF, Word, PowerPoint, Excel or text. You can also drop it here. It is read on this page and sent nowhere.')}</p>
       <div className="row tight"><span className="soft">Or start from:</span>{['A phone line', 'A policy assistant', 'An invoice line'].map((n, i) => <button key={n} type="button" className="quiet" onClick={() => { change(EXAMPLES[i]!); setBrief(null); setSaid('') }}>{n}</button>)}</div>
       <p className="soft">It looks for words and numbers it knows. It does not understand the way a person does, so check what it found.</p></div>
     <div className="gap"><h2>What it found</h2><dl className="found">{r.found.map((f) => <div key={f.what + f.value}><dt>{f.what}</dt><dd><b>{f.value}</b><small>“{f.from}”</small></dd></div>)}</dl>{r.missing.length > 0 && <ul className="missing">{r.missing.map((m) => <li key={m}>{m}</li>)}</ul>}</div></form>

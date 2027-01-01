@@ -11,7 +11,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join, relative } from 'node:path'
 import { describe } from '../src/engine/describe.ts'
 import { TARGETS } from '../src/engine/exports.ts'
-import { answers, asks, gather, gist, readRepo, SKIP, TOPICS } from '../src/engine/intake.ts'
+import { MOST, answers, asks, gather, gist, readRepo, SKIP, TOPICS } from '../src/engine/intake.ts'
 import { assess, newDesign, secs, usd } from '../src/engine/model.ts'
 import { readDocument, unzip, Unreadable, type Entry } from '../src/engine/reader.ts'
 import { simulate } from '../src/engine/simulate.ts'
@@ -43,10 +43,11 @@ async function repository(list: Entry[], label: string): Promise<number> {
 }
 async function brief(name: string, file: Uint8Array<ArrayBuffer>): Promise<number> {
   const doc = await readDocument(name, file), list = asks(doc), d = describe(gist(doc)), s = { ...d.scenario, id: 'mine-brief' }, p = patternById.get(s.pattern)!, design = newDesign(s, p, d.target ?? 'aws', d.area ?? 'us', 'aws'), a = assess(s, p, design), run = simulate(s, p, design), by = answers(list, a, run)
-  if (json) { console.log(JSON.stringify({ title: s.title, pages: doc.pages.length, found: d.found, missing: d.missing, kind: p.id, platform: design.target, requirements: by.map((x) => ({ ...x.ask, answered: x.met, by: x.by })) }, null, 2)); return 0 }
+  if (json) { console.log(JSON.stringify({ title: s.title, pages: doc.pages.length, ...(doc.note ? { note: doc.note } : {}), found: d.found, missing: d.missing, kind: p.id, platform: design.target, requirements: by.map((x) => ({ ...x.ask, answered: x.met, by: x.by })) }, null, 2)); return 0 }
   console.log(`\n${s.title}\n${s.line}\n\n${doc.kind}, ${doc.pages.length} pages. It fits: ${p.name.toLowerCase()}, on ${TARGETS[design.target]}. About ${usd(a.tech)} a month, and 95 in 100 within ${secs(run.p95)}.`)
+  if (doc.note) console.log(`\n${doc.note}`)
   if (d.missing.length) console.log(`\nNot said\n${d.missing.map((m) => `  ${m}`).join('\n')}`)
-  console.log(`\n${list.length} requirements, and what the first design does about each`)
+  console.log(`\n${list.length} requirements, and what the first design does about each${list.length >= MOST ? '. That is the most it follows, so later ones are left out' : ''}`)
   for (const x of by) console.log(`  ${x.ask.id.padEnd(8)} ${MET[x.met].padEnd(8)} ${x.ask.text}\n${' '.repeat(20)}Page ${x.ask.page}, ${TOPICS[x.ask.topic].toLowerCase()}. ${x.by}`)
   return 0
 }
