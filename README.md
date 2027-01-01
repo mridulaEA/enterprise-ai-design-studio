@@ -23,11 +23,11 @@ Open [the design studio](http://localhost:3000/). The process listens on port 30
 ## Publish the static workshop on GitHub Pages
 
 1. Run `npm run check:pages` to build `dist-pages/` and test it in Chromium under a project URL. The test checks the files, local planning, reloads, outages and provider comparisons. It blocks and reports unexpected HTTP requests, including calls to the model API. The full `npm run check` also runs this test.
-2. Deploy only the contents of `dist-pages/`, including `.nojekyll`, at the root of the `gh-pages` branch. A merge into `main` leaves that branch unchanged.
+2. Deploy only the contents of `dist-pages/`, including `.nojekyll`, at the root of the `gh-pages` branch. Keep the `rush-hour/` folder that is already there, because it serves the second app on the same site. A merge into `main` leaves that branch unchanged.
 3. In the repository's **Settings → Pages**, choose **Deploy from a branch**, **gh-pages** and **/ (root)**. Select **Save**. Check the repository's visibility separately. Hosting a public Pages site from a private repository requires a plan that supports it.
 4. Once GitHub reports a successful deployment, open **Visit site**. Reload the Simulation lab on a saved URL and check that **New design** shows **Browser only**. The local test runs without publishing or changing repository settings.
 
-The public build uses relative paths and hash routes. It runs the local planner, all 100 cases, simulations, exports and comparisons in the browser. It omits the live agent control and sends no design requests. Use synthetic examples only. The separate Rush Hour publishing workflow targets the same Pages site, so leave its publish option off while hosting Forma.
+The public build uses relative paths and hash routes. It runs the local planner, all 100 cases, simulations, exports and comparisons in the browser. It omits the live agent control and sends no design requests. Use synthetic examples only. Rush Hour is served from `rush-hour/` on the same branch. Its separate publishing workflow would replace the whole site, so leave that option off while hosting Forma.
 
 ## Try a workshop
 
@@ -60,10 +60,10 @@ Each case has a dependency graph, sample data, review rule, cost driver and moni
 
 | Area | Details |
 | --- | --- |
-| Reference review | [Page-by-page findings](docs/reference-audit.md) · [152-route inventory](docs/page-index.csv) · [50-topic mapping and extensions](docs/coverage.md) |
-| Design choices | [Uploaded prototype and prior project patterns](docs/studio-review.md) · [Open-source comparison](docs/landscape.md) |
+| Catalog | [50 reference topics and 50 extensions](docs/coverage.md) · [adoption checks for the reference topics](docs/adoption-checks.csv) |
+| Design choices | [Uploaded prototype and prior project patterns](docs/studio-review.md) · [Tools that complement the studio](docs/landscape.md) |
 | Calculations | [Capacity and cost equations](docs/model.md) · [Synthetic records, evals and traces](docs/experiments.md) |
 | Architecture | [React interface](src/main.tsx) · [scenario catalog](src/catalog.ts) · [industry extensions](src/industries.ts) · [local planning rules](src/localAgents.ts) · [capacity planner](src/planner.ts) · [graph contract](blueprint.mjs) · [simulator](src/engine.ts) · [experiment engine](src/experiments.ts) |
 | Pilot planning | [Enterprise hosting and approval gates](docs/enterprise-deployment.md) · [Optional model integration](docs/live-agent.md) · [Third-party notices](public/third-party-notices.txt) |
 
-The screenshots above show Forma. Reference-site captures and private project files are excluded from the application.
+The screenshots above show Forma. Private project files are excluded from the application.

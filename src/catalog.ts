@@ -362,7 +362,7 @@ export const scenarios: Scenario[] = [
       'Reconcile totals after approval and preserve the evidence chain from each exception back to the original journals.',
     ],
   },
-  // Individual topic matches follow public sitemap order.
+  // The reference topics.
   {
     id: 'leave',
     reference: 'leave-assistant',

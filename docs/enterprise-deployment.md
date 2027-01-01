@@ -1,4 +1,4 @@
-# Proposed Accenture workshop pilot
+# Proposed workshop pilot
 
 **Start with a synthetic-data workshop for one internal team.** Ask two architects to compare a baseline and a resilient design for the enterprise knowledge assistant. Have an independent reviewer explain the cost difference, identify the first constrained component and record an evidence gap. Limit the pilot to design education. Client work, shared storage and live inference need separate decisions.
 

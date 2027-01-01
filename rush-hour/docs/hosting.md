@@ -19,9 +19,20 @@ Every address is relative, so the folder works at the root of a site or inside a
 
 ## GitHub Pages
 
-The workflow in `.github/workflows/rush-hour.yml` checks every change to this folder. It can also publish the studio, but only when you ask.
+In this repository two apps share one site, which GitHub serves from the `gh-pages` branch:
 
-1. In the repository, open **Settings → Pages** and set the source to **GitHub Actions**.
+| Address | App | Comes from |
+| --- | --- | --- |
+| `/` | Forma | the root of the branch |
+| `/rush-hour/` | Rush Hour | the `rush-hour` folder of the branch |
+
+To update Rush Hour there, run `npm run build` and replace the contents of that folder with the contents of `dist`. Leave the rest of the branch alone.
+
+### In a repository of its own
+
+The workflow in `.github/workflows/rush-hour.yml` checks every change to this folder. It can also publish, but it replaces the whole site, so use that only where Rush Hour is the one app on it.
+
+1. Open **Settings → Pages** and set the source to **GitHub Actions**.
 2. Open **Actions → Rush Hour → Run workflow**, and tick *Publish to GitHub Pages*.
 
 Pages works in a public repository, or in a private one on a paid plan. A published page is open to anyone who has the address, even when the repository is private, unless your organisation limits it.
