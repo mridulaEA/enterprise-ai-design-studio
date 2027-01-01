@@ -58,19 +58,20 @@ export function Progress({ done, of, text }: { done: number; of: number; text: s
 
 /* -------------------------------- Files ---------------------------------- */
 type Data = string | Uint8Array<ArrayBuffer>
-interface Saver { save(f: { filename: string; data: Data }): Promise<unknown> }
-type Host = { use?(name: string): Promise<unknown> }
-export const host = () => (globalThis as { claude?: Host }).claude
 export const framed = (() => { try { return self !== top } catch { return true } })()
-/** A hosted frame saves only common kinds of file. The others travel in a zip. */
-export const canSave = (name: string) => !framed || /\.(txt|json|md|csv|zip)$/i.test(name)
-/** Inside a hosted frame the viewer saves the file. Anywhere else the browser does. */
+export const canSave = (_name: string) => true
+/** Saves a file locally in the browser, including when embedded in an enterprise portal iframe. */
 export function useSaver() {
-  const [saver, setSaver] = useState<Saver | null>(null)
-  useEffect(() => { let live = true; host()?.use?.('downloads').then((d) => { if (live && d) setSaver(d as Saver) }).catch(() => undefined); return () => { live = false } }, [])
-  if (saver) return async (name: string, data: Data) => { await saver.save({ filename: name, data }) }
-  if (framed) return null
-  return async (name: string, data: Data) => { const url = URL.createObjectURL(new Blob([data], { type: typeof data === 'string' ? 'text/plain;charset=utf-8' : 'application/zip' })); const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000) }
+  return async (name: string, data: Data) => {
+    const url = URL.createObjectURL(new Blob([data], { type: typeof data === 'string' ? 'text/plain;charset=utf-8' : 'application/zip' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    document.body.append(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 2000)
+  }
 }
 export function Copy({ text, children = 'Copy' }: { text: string | (() => string); children?: string }) {
   const [said, setSaid] = useState('')

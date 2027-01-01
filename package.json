@@ -18,7 +18,7 @@
     "coverage": "tsx scripts/coverage.ts"
   },
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.18"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.3",

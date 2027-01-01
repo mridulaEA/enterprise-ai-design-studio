@@ -6,7 +6,7 @@ Explore an AI architecture, change its workload and investigate why a simulated 
 
 ## Run locally
 
-Use Node.js 22.12 or later and npm. From the project root, run
+Use Node.js 22.18 or later and npm. From the project root, run
 
 ```sh
 npm ci
@@ -27,7 +27,7 @@ Open [the design studio](http://localhost:3000/). The process listens on port 30
 3. In the repository's **Settings → Pages**, choose **Deploy from a branch**, **gh-pages** and **/ (root)**. Select **Save**. Check the repository's visibility separately. Hosting a public Pages site from a private repository requires a plan that supports it.
 4. Once GitHub reports a successful deployment, open **Visit site**. Reload the Simulation lab on a saved URL and check that **New design** shows **Browser only**. The local test runs without publishing or changing repository settings.
 
-The public build uses relative paths and hash routes. It runs the local planner, all 100 cases, simulations, exports and comparisons in the browser. It omits the live agent control and sends no design requests. Use synthetic examples only. Rush Hour is served from `rush-hour/` on the same branch. Its separate publishing workflow would replace the whole site, so leave that option off while hosting Forma.
+The public build uses relative paths and hash routes. It runs the local planner, all 100 cases, simulations, exports and comparisons in the browser. It omits the live agent control and sends no design requests. Use synthetic examples only. Rush Hour is served from `rush-hour/` on the same branch, and both studios link to each other in the top navigation bar.
 
 ## Try a workshop
 
@@ -43,10 +43,10 @@ The public build uses relative paths and hash routes. It runs the local planner,
 
 Try **New design** with “Triage supplier invoices, detect beneficiary changes and route exceptions to a second approver.” Choose Procurement, Agents and Hybrid. Set traffic, monthly budget and P95 latency. Review the proposal before adding it to your catalog.
 
-| Mode | How it works | What leaves the browser |
-| --- | --- | --- |
-| Local planner | Applies domain rules to assemble dependencies, synthetic fields, a review condition, a cost driver and an alert. It ranks model and capacity options against normal traffic, a 3× burst and sustained 3× volume. | No brief or simulation data. Opening either generation dialog on a hosted build checks whether the server offers a model. |
-| Live agent | The same model performs three sequential tasks. It drafts the use case and graph, defines the simulation inputs and rules, then critiques both proposals. Local code sizes and prices the design. | On explicit submission, the service receives the requirement, seven settings and, for an existing case, its title, source, action, metric, risk and test. Later calls also include earlier outputs. Up to three calls may incur charges. |
+| Mode          | How it works                                                                                                                                                                                                     | What leaves the browser                                                                                                                                                                                                                  |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local planner | Applies domain rules to assemble dependencies, synthetic fields, a review condition, a cost driver and an alert. It ranks model and capacity options against normal traffic, a 3× burst and sustained 3× volume. | No brief or simulation data. Opening either generation dialog on a hosted build checks whether the server offers a model.                                                                                                                |
+| Live agent    | The same model performs three sequential tasks. It drafts the use case and graph, defines the simulation inputs and rules, then critiques both proposals. Local code sizes and prices the design.                | On explicit submission, the service receives the requirement, seven settings and, for an existing case, its title, source, action, metric, risk and test. Later calls also include earlier outputs. Up to three calls may incur charges. |
 
 Live mode is **disabled by default**. No model credentials ship with the app. Configure an approved endpoint and authenticated private gateway using the [live agent guide](docs/live-agent.md). The browser receives one complete proposal for manual review. Check its assumptions against the final configuration after local sizing or edits. No agent can deploy resources or act on a client system.
 
@@ -58,12 +58,12 @@ Each case has a dependency graph, sample data, review rule, cost driver and moni
 
 ## Engineering and evidence
 
-| Area | Details |
-| --- | --- |
-| Catalog | [50 reference topics and 50 extensions](docs/coverage.md) · [adoption checks for the reference topics](docs/adoption-checks.csv) |
-| Design choices | [Uploaded prototype and prior project patterns](docs/studio-review.md) · [Tools that complement the studio](docs/landscape.md) |
-| Calculations | [Capacity and cost equations](docs/model.md) · [Synthetic records, evals and traces](docs/experiments.md) |
-| Architecture | [React interface](src/main.tsx) · [scenario catalog](src/catalog.ts) · [industry extensions](src/industries.ts) · [local planning rules](src/localAgents.ts) · [capacity planner](src/planner.ts) · [graph contract](blueprint.mjs) · [simulator](src/engine.ts) · [experiment engine](src/experiments.ts) |
-| Pilot planning | [Enterprise hosting and approval gates](docs/enterprise-deployment.md) · [Optional model integration](docs/live-agent.md) · [Third-party notices](public/third-party-notices.txt) |
+| Area           | Details                                                                                                                                                                                                                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Catalog        | [50 reference topics and 50 extensions](docs/coverage.md) · [adoption checks for the reference topics](docs/adoption-checks.csv)                                                                                                                                                                           |
+| Design choices | [Uploaded prototype and prior project patterns](docs/studio-review.md) · [Tools that complement the studio](docs/landscape.md)                                                                                                                                                                             |
+| Calculations   | [Capacity and cost equations](docs/model.md) · [Synthetic records, evals and traces](docs/experiments.md)                                                                                                                                                                                                  |
+| Architecture   | [React interface](src/main.tsx) · [scenario catalog](src/catalog.ts) · [industry extensions](src/industries.ts) · [local planning rules](src/localAgents.ts) · [capacity planner](src/planner.ts) · [graph contract](blueprint.mjs) · [simulator](src/engine.ts) · [experiment engine](src/experiments.ts) |
+| Pilot planning | [Enterprise hosting and approval gates](docs/enterprise-deployment.md) · [Optional model integration](docs/live-agent.md) · [Third-party notices](public/third-party-notices.txt)                                                                                                                          |
 
 The screenshots above show Forma. Private project files are excluded from the application.

@@ -337,3 +337,35 @@ test('the rolling rate cap prevents new provider calls after twelve accepted des
   assert.equal(response.headers.get('retry-after'), '60')
   assert.equal(calls.length, 36)
 })
+
+test('reverse-proxy origins, chained x-forwarded-proto and distinct gateway principals work safely', async (t) => {
+  const { post, calls } = await fixture(t)
+  process.env.FORMA_ALLOWED_ORIGIN = 'https://studio.enterprise.example'
+  t.after(() => {
+    delete process.env.FORMA_ALLOWED_ORIGIN
+  })
+  const okProxy = await post(input, {
+    Origin: 'https://studio.enterprise.example',
+    'X-Forwarded-Proto': 'https, http',
+    'X-Auth-Request-User': 'architect-a',
+  })
+  assert.equal(okProxy.status, 200)
+  for (let i = 1; i < 12; i++) {
+    const res = await post(input, {
+      Origin: 'https://studio.enterprise.example',
+      'X-Auth-Request-User': 'architect-a',
+    })
+    assert.equal(res.status, 200)
+  }
+  const cappedA = await post(input, {
+    Origin: 'https://studio.enterprise.example',
+    'X-Auth-Request-User': 'architect-a',
+  })
+  assert.equal(cappedA.status, 429)
+  const independentB = await post(input, {
+    Origin: 'https://studio.enterprise.example',
+    'X-Auth-Request-User': 'architect-b',
+  })
+  assert.equal(independentB.status, 200)
+  assert.equal(calls.length, 39)
+})

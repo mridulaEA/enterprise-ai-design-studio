@@ -5,7 +5,7 @@ export type Pt = [number, number]
 export interface Track { line: Line; from: string; to: string; pts: Pt[]; d: string; join: boolean }
 export interface Geo { w: number; h: number; at: Record<string, Pt>; tracks: Track[]; hubs: Set<string>; side: Record<string, 'below' | 'above' | 'left' | 'right' | 'corner'>; signs: { line: Line; id: string; x: number; y: number; w: number; text: string }[]; route: (stops: string[]) => Pt[]; joins: (ids: ReadonlySet<string>) => Set<number> }
 export const X = 116, Y = 66
-const PAD = { l: 76, r: 128, t: 62, b: 66 }
+const PAD = { l: 84, r: 156, t: 62, b: 66 }
 const LINES: Line[] = ['background', 'control', 'knowledge', 'action', 'request']
 const far = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
@@ -97,7 +97,7 @@ export function geometry(p: Pattern): Geo {
   for (const i of ids) {
     const [x, y] = at[i]!, r = hubs.has(i) ? 13 : 9.5, near = dots.filter((q) => Math.abs(q[0] - x) < 140 && Math.abs(q[1] - y) < 66 && far(q, [x, y]) > r + 3)
     let best: Geo['side'][string] = 'below', least = Infinity
-    for (const s of ['below', 'above', 'corner', 'right', 'left'] as const) { const [x0, y0, x1, y1] = boxes[s](x, y, r), hit = near.filter((q) => q[0] > x0 && q[0] < x1 && q[1] > y0 && q[1] < y1).length + (x0 < 0 ? 40 : 0) + ids.filter((k) => k !== i && at[k]![0] > x0 - 10 && at[k]![0] < x1 + 10 && at[k]![1] > y0 - 10 && at[k]![1] < y1 + 10).length * 20; if (hit < least) { least = hit; best = s } }
+    for (const s of ['below', 'above', 'corner', 'right', 'left'] as const) { const [x0, y0, x1, y1] = boxes[s](x, y, r), hit = near.filter((q) => q[0] > x0 && q[0] < x1 && q[1] > y0 && q[1] < y1).length + (x0 < 0 ? 40 : 0) + (x1 > w - 4 ? 40 : 0) + ids.filter((k) => k !== i && at[k]![0] > x0 - 10 && at[k]![0] < x1 + 10 && at[k]![1] > y0 - 10 && at[k]![1] < y1 + 10).length * 20; if (hit < least) { least = hit; best = s } }
     side[i] = best
   }
   const near = new Map<string, { to: string; pts: Pt[]; len: number; n: number }[]>()
