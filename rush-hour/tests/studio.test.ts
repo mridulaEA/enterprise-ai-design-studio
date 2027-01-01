@@ -43,8 +43,10 @@ group('sharing a design', () => {
   it('checks everything in a code it is given', () => {
     const hex = (x: unknown) => Buffer.from(typeof x === 'string' ? x : JSON.stringify(x)).toString('hex')
     for (const bad of ['', 'zz', '7b', hex('not json'), hex({ s: 'nobody' }), hex({ s: '__proto__' })]) expect(store.openCode(bad)).toBeNull()
-    expect(store.openCode(hex({ s: 'bank-dispute', t: 'mars', l: 1e9, k: { retries: -5, tier: 'huge', standby: ['nowhere'], unknown: 1, idempotent: 'yes' }, r: ['nowhere', 7], f: [{ part: 'nowhere', kind: 'down' }, { part: 'llm', kind: 'explode' }] }))).toBe('bank-dispute')
-    const d = store.slotOf('bank-dispute').design; expect(d.target).toBe('aws'); expect(d.load).toBe(100); expect(d.knobs.retries).toBe(0); expect(d.knobs.tier).toBe('small'); expect(d.knobs.standby).toEqual([]); expect('unknown' in d.knobs).toBe(false); expect(d.removed).toEqual([]); expect(d.faults).toEqual([])
+    const before = structuredClone(store.slotOf('bank-dispute'))
+    expect(store.openCode(hex({ s: 'bank-dispute', t: 'mars', l: 1e9, k: { retries: -5, tier: 'huge', standby: ['nowhere'], unknown: 1, idempotent: 'yes' }, r: ['nowhere', 7], f: [{ part: 'nowhere', kind: 'down' }, { part: 'llm', kind: 'explode' }] }))).toBeNull()
+    expect(store.slotOf('bank-dispute')).toEqual(before)
+    const d = store.slotOf('bank-dispute').design
     const s = scenarioById.get('bank-dispute')!, p = patternById.get(s.pattern)!; expect(typeof meets(simulate(s, p, { ...d, load: 1 }, { requests: 100 }), s)).toBe('boolean')
   })
   it('undoes one change at a time', () => { store.startAgain('corp-hr'); const first = store.slotOf('corp-hr').design.load; store.setDesign('corp-hr', (d) => ({ ...d, load: 2 })); store.setDesign('corp-hr', (d) => ({ ...d, load: 3 })); store.undo('corp-hr'); expect(store.slotOf('corp-hr').design.load).toBe(2); store.undo('corp-hr'); expect(store.slotOf('corp-hr').design.load).toBe(first) })

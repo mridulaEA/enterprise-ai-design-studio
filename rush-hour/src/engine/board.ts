@@ -40,7 +40,8 @@ function points(role: Role, e: Evidence): Point[] {
   switch (role) {
     case 'cio':
       out.push(c.payback ? plus(3, `It pays for itself in about ${c.payback} months, on careful guesses.`, 'case') : minus(3, `On careful guesses it does not pay for itself in ${c.terms.months} months.`, 'case', 'Find more value, more users or a cheaper design.'))
-      out.push(ok ? plus(3, `It meets its goal: ${(run.okRate * 100).toFixed(1)}% worked, and 95 in 100 within ${near(run.p95, s.slo.p95)}.`, 'run') : minus(3, `It misses its goal: ${(run.okRate * 100).toFixed(1)}% worked, and 95 in 100 within ${near(run.p95, s.slo.p95)}.`, 'run', 'Open Fix and find a plan that holds.', true))
+      if (!run.requests) out.push(minus(3, 'Untested. No requests finished.', 'run', 'Increase traffic or run for longer.', true))
+      else out.push(ok ? plus(3, `It meets its goal: ${(run.okRate * 100).toFixed(1)}% worked, and 95 in 100 within ${near(run.p95, s.slo.p95)}.`, 'run') : minus(3, `It misses its goal: ${(run.okRate * 100).toFixed(1)}% worked, and 95 in 100 within ${near(run.p95, s.slo.p95)}.`, 'run', 'Open Fix and find a plan that holds.', true))
       out.push(good('owner') ? plus(2, 'There is one named owner.', 'govern') : minus(2, 'Nobody is named as the owner.', 'govern', 'Name one person.'))
       out.push(ctrl('training') && (good('training') ? plus(1, 'People will be trained before it starts.', 'govern') : minus(1, 'There is no plan to train the people who will use it.', 'govern', 'Plan two hours for each person.')))
       break
@@ -53,7 +54,7 @@ function points(role: Role, e: Evidence): Point[] {
     case 'cdo':
       out.push(ctrl('residency') && (good('residency') ? plus(3, 'Data stays in the region it should.', 'govern') : minus(ctrl('residency')!.state === 'out' ? 4 : 2, ctrl('residency')!.evidence, 'govern', 'Pin model calls to your region.', ctrl('residency')!.state === 'out')))
       out.push(ctrl('sources') && (good('sources') ? plus(2, 'Only approved sources reach the search index.', 'govern') : minus(2, 'Anyone who can edit a page can change the answers.', 'govern', 'Approve sources before they are indexed.')))
-      out.push(ctrl('less') && (good('less') ? plus(2, 'Personal details are caught before the model sees them.', 'govern') : minus(2, 'Personal details reach the model unchecked.', 'govern', 'Add a check for personal details.')))
+      out.push(ctrl('less') && (good('less') ? plus(2, ctrl('less')!.evidence, 'govern') : minus(2, ctrl('less')!.evidence, 'govern', 'Test redaction on representative data before model calls.')))
       out.push(ctrl('facts') && (good('facts') ? plus(1, 'Answers come from your own material, with a source.', 'evals') : minus(3, 'The model answers from memory.', 'evals', 'Put search back.')))
       out.push(ctrl('keep') && !good('keep') && minus(1, 'Nobody has said when the records are deleted.', 'govern', 'Set a date.'))
       break

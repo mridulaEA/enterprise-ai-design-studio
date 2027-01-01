@@ -32,28 +32,28 @@ export function useChallenges(s: Scenario, p: Pattern, target: Target, area: Are
   return sets.get(key)
 }
 
-export interface Lab extends Evidence { id: string; s: Scenario; p: Pattern; slot: Slot; design: Design; declared: ReadonlySet<string>; board: ReturnType<typeof review>; grades: ReturnType<typeof grades>; stale: boolean; change: (f: (d: Design) => Design, key?: string) => void; knob: (k: Partial<Design['knobs']>, key?: string) => void }
+export interface Lab extends Evidence { id: string; s: Scenario; p: Pattern; slot: Slot; design: Design; declared: ReadonlySet<string>; board: ReturnType<typeof review>; grades: ReturnType<typeof grades>; stale: boolean; runKey: string; change: (f: (d: Design) => Design, key?: string) => void; knob: (k: Partial<Design['knobs']>, key?: string) => void }
 /** Everything known about one design, worked out again whenever it changes. The run follows a moment later, because it is the slow part. */
 export function useLab(id: string): Lab {
   const s = scenarioOf(id)!, p = patternOf(s)
-  const slot = useStore(() => slotOf(id)), { design, shape, seed } = slot
+  const slot = useStore(() => slotOf(id)), { design, shape, seed, requests } = slot
   const a = useMemo(() => assess(s, p, design), [s, p, design])
-  const [run, setRun] = useState<Run>(() => quickRun(s, p, design, shape, seed))
-  const [at, setAt] = useState(() => keyOf(design, shape, seed, 900))
-  const key = keyOf(design, shape, seed, 900), last = useRef(id)
+  const [run, setRun] = useState<Run>(() => quickRun(s, p, design, shape, seed, requests))
+  const [at, setAt] = useState(() => keyOf(design, shape, seed, requests))
+  const key = keyOf(design, shape, seed, requests), last = useRef(id)
   useEffect(() => {
     if (key === at) return
-    const go = () => { setRun(quickRun(s, p, design, shape, seed)); setAt(key) }
-    if (known(design, shape, seed) || last.current !== id) { last.current = id; go(); return }
+    const go = () => { setRun(quickRun(s, p, design, shape, seed, requests)); setAt(key) }
+    if (known(design, shape, seed, requests) || last.current !== id) { last.current = id; go(); return }
     const t = setTimeout(go, 220)
     return () => clearTimeout(t)
-  }, [key, at, s, p, design, shape, seed, id])
+  }, [key, at, s, p, design, shape, seed, requests, id])
   const declared = useMemo(() => new Set(slot.declared), [slot.declared])
   const evals = useMemo(() => runEvals(s, p, a, { seed: slot.evalSeed, scale: slot.evalScale }), [s, p, a, slot.evalSeed, slot.evalScale])
   const rest = useMemo(() => {
-    const e: Evidence = { a, run, evals, controls: controls(a, declared), attacks: attack(a, declared), tier: riskTier(s, p), case: businessCase(a, { ...terms(s, p, design), ...slot.terms }) }
+    const e: Evidence = { a, run, evals, controls: controls(a, declared, run), attacks: attack(a, declared), tier: riskTier(s, p), case: businessCase(a, { ...terms(s, p, design), ...slot.terms }) }
     return { ...e, board: review(e), grades: grades(e) }
   }, [a, run, evals, declared, s, p, design, slot.terms])
   const change: Lab['change'] = (f, k) => setDesign(id, f, k)
-  return { ...rest, id, s, p, slot, design, declared, stale: key !== at, change, knob: (k, name) => change((d) => ({ ...d, knobs: { ...d.knobs, ...k } }), name) }
+  return { ...rest, id, s, p, slot, design, declared, stale: key !== at, runKey:key, change, knob: (k, name) => change((d) => ({ ...d, knobs: { ...d.knobs, ...k } }), name) }
 }

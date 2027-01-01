@@ -20,7 +20,7 @@ npm run dev
 
 Open the address it prints. To make a version you can host anywhere, run `npm run build` and serve the `dist` folder. To make **one file that opens without a server**, run `npm run offline` and open `rush-hour.html`.
 
-Nothing is sent anywhere. There is no account, no server and no tracking. Your work stays in your browser.
+The standalone app runs the simulator and stores work in your browser. Use synthetic inputs. A compatible host can offer an optional **Ask Claude** button. That sends the description to the host for wording suggestions only when you choose it. Simulation, control checks and quality scores run locally.
 
 ## What is in it
 
@@ -46,6 +46,17 @@ Nothing is sent anywhere. There is no account, no server and no tracking. Your w
 
 There is more outside the lab. **Your own** turns a description, some code or a drawing into a working system. **On call** has twelve incidents with one hidden cause each. **Ideas** has twenty things to move with your own hands. **Portfolio** puts many systems on one budget and one account. The [guide](docs/guide.md) covers every page.
 
+## Save and replay a run
+
+The simulator follows synthetic events through queues, retries, faults and model routes. Test scores are samples from configured assumptions. No inference endpoint, live user traffic or deployed infrastructure is involved. Verify quality, quotas, prices and controls independently before using a design for a project.
+
+The lab starts with seed 7 and a target of 900 requests. **Run for longer** changes the target to 6,000 across the lab, comparisons and exports. **Use standard run** switches back. The completed count varies with traffic and processing time. A run with no completed requests is untested. The business case reprices infrastructure at each month's modeled adoption. The uncertainty chart samples an interpolation of 101 cost estimates.
+
+- **Compare** saves up to 12 named versions per system. At the limit, export a version you want to keep and delete one before saving again. **Undo** restores the previous design, traffic, evaluation and business settings without removing saved versions.
+- **Take it away → Design file** exports a version 2 JSON document. It records the engine version, configuration, fault windows, declarations, traffic profile, seed, sample target, evaluation settings and business overrides. It includes the details and drawing of a custom system. Review this content before sharing. A code-derived system stores its description and settings, excluding the source file.
+- **Open one you were sent** accepts the JSON text, a catalog design code or a catalog link. Custom designs use JSON to keep text and drawings out of links. Opening a duplicate custom ID creates another copy. The importer validates inputs and rebuilds the plan from the drawing or a built-in pattern. An older catalog file opens with a warning and defaults for missing fields. Older custom files without definitions cannot reconstruct the original drawing.
+- Browser storage is local to a device and origin. Unchanged tabs skip saving. Changes to different systems merge on save. If another tab has edited the same record, export your in-memory design before reloading. If the browser denies storage, export before closing. Keep the app build and rate data alongside JSON when reproducibility matters.
+
 ## Use it in a pipeline
 
 ```sh
@@ -53,7 +64,9 @@ npm run simulate -- bank-dispute --on azure --load 3 --shape spike --down llm
 npm run simulate -- --design my-design.json
 ```
 
-It prints what happened and ends with code 1 when the goal is missed. `--json` gives the numbers alone. `--list` shows every scenario.
+A design file uses its saved traffic profile, seed and sample target. Specify `--shape`, `--seed`, `--requests`, `--down` or `--slow` to test a deliberate variation. A scenario name alone uses its ordinary-day configuration. Some lab scenarios open with an incident, so export their design to reproduce that incident.
+
+`--json` includes both the requested sample size and completed count. `--list` shows every scenario. Exit codes are 0 for a pass, 1 for a missed or untested goal and 2 for an invalid design file.
 
 ## Check it
 
@@ -61,7 +74,19 @@ It prints what happened and ends with code 1 when the goal is missed. `--json` g
 npm run check
 ```
 
-That validates the library, runs 345 tests in about half a minute, and builds the app. The tests include every scenario on every platform on an ordinary day, and a comparison of the simulator's queues with the textbook formula.
+This validates the library, runs the unit and CLI tests, and builds the app. The suite exercises every scenario on every platform on an ordinary day and compares modeled queues with the textbook formula.
+
+To check replay and browser persistence separately, install the parent project's dependencies and Chromium first. The final command launches an isolated local preview of the production build and closes it after the checks. Set `CHROMIUM_PATH` to use an existing browser installation.
+
+```sh
+# From rush-hour/
+(cd .. && npm ci && npx playwright install chromium)
+npx vitest run tests/replay.test.ts tests/workspace.test.ts
+npm run build
+node tests/replay.browser.mjs
+```
+
+The browser check covers closing a stale tab, simultaneous edits with separate downloads, the version limit, long runs across reload and spike replay. It also checks cancellation of outdated savings searches, imports into fresh storage, Back after opening a shared link and keeping pinned products during platform comparisons.
 
 ## What is real, and what is not
 

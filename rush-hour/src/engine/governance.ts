@@ -1,5 +1,6 @@
-import type { Assessment } from './model.ts'
-import type { DataClass, Design, Kind, Knobs, Pattern, Scenario } from './types.ts'
+import { num, pct, type Assessment } from './model.ts'
+import type { Run } from './simulate.ts'
+import type { Call, DataClass, Design, Kind, Knobs, Pattern, Scenario } from './types.ts'
 
 /* ------------------------------ Risk tier ------------------------------- */
 export type Risk = 'high' | 'check' | 'limited' | 'minimal'
@@ -40,7 +41,7 @@ export function riskTier(s: Scenario, p: Pattern): Tiering {
 /* ------------------------------- Controls -------------------------------- */
 export type State = 'in' | 'part' | 'out'
 export type Theme = 'People and ownership' | 'Access and actions' | 'Data' | 'Model and quality' | 'Running it' | 'Openness'
-export interface Context { design: Design; s: Scenario; p: Pattern; a: Assessment; declared: ReadonlySet<string>; has: (...k: Kind[]) => boolean; k: Knobs; risk: Risk }
+export interface Context { design: Design; s: Scenario; p: Pattern; a: Assessment; declared: ReadonlySet<string>; has: (...k: Kind[]) => boolean; k: Knobs; risk: Risk; guards: GuardCoverage }
 interface Spec {
   id: string; theme: Theme; title: string; why: string
   needs?: (c: Context) => boolean
@@ -49,7 +50,64 @@ interface Spec {
   nist: 'Govern' | 'Map' | 'Measure' | 'Manage'; iso: string; owasp?: string[]; act?: string
   weight: 1 | 2 | 3
 }
-export interface Control extends Omit<Spec, 'needs' | 'find'> { state: State; evidence: string; declared: boolean; byHand: boolean }
+export interface Control extends Omit<Spec, 'needs' | 'find'> { state: State; evidence: string; declared: boolean; byHand: boolean; coverage?: GuardCoverage }
+export interface GuardCoverage {
+  input: number
+  output: number
+  sampled?: { total: number; input: number; output: number }
+}
+
+/** Coverage of the foreground model path, conditioned on a cache miss.
+ * A guard between two model calls is neither an entry nor a final exit check. */
+export function guardCoverage(a: Assessment, run?: Run): GuardCoverage {
+  const flow = { ...a.work, cacheHit: a.design.knobs.cacheHit, smallShare: a.design.knobs.smallShare }
+  const path: { kind: Kind; chance: number }[] = []
+  function walk(calls: Call[], chance: number) {
+    for (const c of calls) {
+      if (c.later || (c.unless && a.parts.has(c.unless))) continue
+      const p = chance * num(c.p, flow, 1)
+      const part = a.parts.get(c.to)
+      if (part?.perRequest && p > 0) path.push({ kind: part.kind, chance: p })
+      if (c.inside) walk(c.inside, p)
+    }
+  }
+  walk(a.pattern.plan, 1)
+  const kinds = path.map(x => x.kind)
+  const first = kinds.indexOf('model'), last = kinds.lastIndexOf('model')
+  const covered = (steps: typeof path) => 1 - steps.reduce((miss, x) => x.kind === 'guard' ? miss * (1 - x.chance) : miss, 1)
+  const input = first < 0 ? 0 : covered(path.slice(0, first))
+  const output = last < 0 ? 0 : covered(path.slice(last + 1))
+  if (!run) return { input, output }
+  const sampled = { total: 0, input: 0, output: 0 }
+  for (const trace of run.traces) {
+    // Ignore capped traces where the final check may be outside the sample.
+    if (trace.outcome !== 'ok' || trace.spans.length >= 60) continue
+    const parts = trace.spans.filter(x => x.ok).map(x => a.parts.get(x.part)?.kind)
+    const start = parts.indexOf('model'), end = parts.lastIndexOf('model')
+    if (start < 0) continue
+    sampled.total++
+    if (parts.slice(0, start).includes('guard')) sampled.input++
+    if (parts.slice(end + 1).includes('guard')) sampled.output++
+  }
+  return { input, output, sampled }
+}
+
+function checkGuards(c: Context): [State, string] {
+  const { input, output, sampled } = c.guards
+  const configured = 'Configured coverage on model requests is ' + pct(input) + ' for inputs and ' + pct(output) + ' for outputs.'
+  const measured = sampled?.total
+    ? ' Successful simulated model traces show ' + sampled.input + '/' + sampled.total + ' input checks and ' + sampled.output + '/' + sampled.total + ' output checks.'
+    : sampled ? ' No successful model traces sampled.' : ' No simulated trace sample supplied.'
+  const complete = input === 1 && output === 1 && (!sampled || (sampled.total > 0 && sampled.input === sampled.total && sampled.output === sampled.total))
+  return [complete ? 'in' : c.has('guard') ? 'part' : 'out', configured + measured + ' Independent verification is pending.']
+}
+
+function checkRedaction(c: Context): [State, string] {
+  const declared = c.declared.has('less') ? 'Redaction was declared. ' : ''
+  const coverage = pct(c.guards.input) + ' of model requests have a configured input check. '
+  return [c.has('guard') || !('guard' in c.p.parts) ? 'part' : 'out',
+    declared + coverage + 'No payload evidence verifies removal of personal data. Test redaction before release.']
+}
 const sensitive = (s: Scenario, ...d: DataClass[]) => s.data.some((x) => d.includes(x))
 const private_ = (s: Scenario) => sensitive(s, 'personal', 'health', 'payment', 'children', 'biometric')
 const yes = (ok: boolean, good: string, bad: string): [State, string] => [ok ? 'in' : 'out', ok ? good : bad]
@@ -81,7 +139,7 @@ const SPECS: Spec[] = [
     if (!roaming.length) return ['in', 'Every model runs in the region you chose, or on your own machines.']
     return c.k.regional ? ['in', 'Model calls are pinned to your region, for a small extra charge.'] : [c.design.area === 'eu' ? 'out' : 'part', `${roaming[0]!.product.name} may be answered in another region.`]
   }, nist: 'Govern', iso: 'A.7 Data', owasp: ['LLM02'], act: 'GDPR Chapter V', weight: 3 },
-  { id: 'less', theme: 'Data', title: 'Personal details are found and removed early', why: 'What you never sent cannot leak.', needs: (c) => private_(c.s), find: (c) => c.has('guard') ? ['in', 'A check finds personal details before the model sees them.'] : 'guard' in c.p.parts ? ['out', 'The check for personal details was taken out.'] : ['part', 'Nothing in this design looks for personal details.'], nist: 'Manage', iso: 'A.7 Data', owasp: ['LLM02'], act: 'GDPR Article 5', weight: 2 },
+  { id: 'less', theme: 'Data', title: 'Personal details are found and removed early', why: 'What you never sent cannot leak.', needs: (c) => private_(c.s), find: checkRedaction, nist: 'Manage', iso: 'A.7 Data', owasp: ['LLM02'], act: 'GDPR Article 5', weight: 2 },
   { id: 'keys', theme: 'Data', title: 'Keys kept in a vault, and changed often', why: 'Keys in a prompt or a file always get out in the end.', find: (c) => c.has('secrets') ? ['in', 'A vault holds the keys.'] : c.declared.has('keys') ? ['in', 'You said this is done.'] : c.has('modelgw') ? ['part', 'The gateway holds the model keys. Say where the rest are kept.'] : ['out', 'Nothing shows where keys are kept.'], nist: 'Manage', iso: 'A.4 Resources', owasp: ['LLM07', 'ASI03'], weight: 2 },
   { id: 'keep', theme: 'Data', title: 'A date when records are deleted', why: 'Logs of prompts are some of the most private files you own.', nist: 'Govern', iso: 'A.7 Data', act: 'GDPR Article 5', weight: 1 },
   { id: 'sources', theme: 'Data', title: 'Only approved sources get into search', why: 'Whoever can edit a page can edit the answer.', needs: (c) => c.has('vector', 'graph'), nist: 'Map', iso: 'A.7 Data', owasp: ['LLM04', 'LLM08', 'ASI06'], act: 'Article 10', weight: 2 },
@@ -90,7 +148,7 @@ const SPECS: Spec[] = [
   { id: 'tests', theme: 'Model and quality', title: 'Saved tests before every release', why: 'A small change to a prompt can break ten things you were not looking at.', find: (c) => c.p.id === 'evalops' ? ['in', 'This system is the test line.'] : yes(c.has('evals'), 'Saved cases run before each release.', 'The release tests were taken out.'), nist: 'Measure', iso: 'A.6 AI system life cycle', owasp: ['LLM09'], act: 'Article 15', weight: 3 },
   { id: 'fair', theme: 'Model and quality', title: 'Results checked for each group of people', why: 'An average can look fine while one group is treated badly.', needs: (c) => c.risk === 'high' || c.s.evals.some((e) => /fair|equal|group/i.test(e.what)), find: (c) => !c.has('evals') && c.p.id !== 'evalops' ? ['out', 'There are no tests, so nobody knows.'] : c.s.evals.some((e) => /fair|equal|group|every (language|area|scanner)/i.test(e.what)) ? ['in', 'The test set compares results across groups.'] : c.declared.has('fair') ? ['in', 'You said this is done.'] : ['part', 'There are tests, but none compares groups of people.'], nist: 'Measure', iso: 'A.5 Assessing impacts', act: 'Article 10', weight: 3 },
   { id: 'facts', theme: 'Model and quality', title: 'Answers come from your facts, with the source shown', why: 'A source turns “trust me” into “see for yourself”.', needs: (c) => Object.values(c.p.parts).some((x) => x.kind === 'vector' || x.kind === 'graph' || x.kind === 'warehouse'), find: (c) => yes(c.has('vector', 'graph', 'warehouse'), 'Answers are built from your own material.', 'The model answers from memory.'), nist: 'Measure', iso: 'A.6 AI system life cycle', owasp: ['LLM09'], act: 'Article 13', weight: 2 },
-  { id: 'guard', theme: 'Model and quality', title: 'Checks on what goes in and what comes out', why: 'People will try things. So will documents.', needs: (c) => Object.values(c.p.parts).some((x) => x.kind === 'guard'), find: (c) => yes(c.has('guard'), 'Guardrails read each input and output.', 'The guardrails were taken out.'), nist: 'Manage', iso: 'A.6 AI system life cycle', owasp: ['LLM01', 'LLM05', 'ASI01'], act: 'Article 15', weight: 3 },
+  { id: 'guard', theme: 'Model and quality', title: 'Checks on what goes in and what comes out', why: 'People will try things. So will documents.', needs: (c) => Object.values(c.p.parts).some((x) => x.kind === 'guard'), find: checkGuards, nist: 'Manage', iso: 'A.6 AI system life cycle', owasp: ['LLM01', 'LLM05', 'ASI01'], act: 'Article 15', weight: 3 },
   { id: 'models', theme: 'Model and quality', title: 'A list of approved models and tools', why: 'You cannot withdraw a model you did not know you were using.', find: (c) => c.declared.has('models') ? ['in', 'You said this is done.'] : c.has('modelgw') ? ['part', 'The gateway can enforce a list. Say who keeps it.'] : ['out', 'Applications can call any model.'], nist: 'Govern', iso: 'A.10 Third parties', owasp: ['LLM03', 'ASI04'], weight: 2 },
   { id: 'file', theme: 'Model and quality', title: 'Technical file kept up to date', why: 'An auditor will ask how it worked on a day two years ago.', needs: (c) => c.risk === 'high', nist: 'Govern', iso: 'A.6 AI system life cycle', act: 'Article 11', weight: 2 },
 
@@ -112,17 +170,17 @@ const SPECS: Spec[] = [
 export const CONTROL_COUNT = SPECS.length
 export const CONTROL_LIST = SPECS.map(({ id, theme, title, why, nist, iso, owasp, act, weight }) => ({ id, theme, title, why, nist, iso, owasp: owasp ?? [], act, weight }))
 
-const context = (a: Assessment, declared: ReadonlySet<string>): Context => {
+const context = (a: Assessment, declared: ReadonlySet<string>, run?: Run): Context => {
   const { design, scenario: s, pattern: p } = a
   const kinds = new Set([...a.parts.values()].map((x) => x.kind))
-  return { design, s, p, a, declared, k: design.knobs, has: (...k) => k.some((x) => kinds.has(x)), risk: riskTier(s, p).risk }
+  return { design, s, p, a, declared, k: design.knobs, has: (...k) => k.some(x => kinds.has(x)), risk: riskTier(s, p).risk, guards: guardCoverage(a, run) }
 }
-export function controls(a: Assessment, declared: ReadonlySet<string> = new Set()): Control[] {
-  const c = context(a, declared)
+export function controls(a: Assessment, declared: ReadonlySet<string> = new Set(), run?: Run): Control[] {
+  const c = context(a, declared, run)
   return SPECS.filter((x) => !x.needs || x.needs(c)).map(({ needs: _n, find, ...rest }) => {
     const said = declared.has(rest.id)
     const [state, evidence] = find ? find(c) : said ? ['in' as State, 'You said this is done. Link the proof.'] : ['out' as State, 'Only you can confirm this.']
-    return { ...rest, state, evidence, declared: said, byHand: !find }
+    return { ...rest, state, evidence, declared: said, byHand: !find, ...(rest.id === 'guard' ? { coverage: c.guards } : {}) }
   })
 }
 export const readiness = (list: Control[]) => { const all = list.reduce((n, c) => n + c.weight, 0); return all ? list.reduce((n, c) => n + c.weight * (c.state === 'in' ? 1 : c.state === 'part' ? 0.5 : 0), 0) / all : 1 }

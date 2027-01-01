@@ -1,4 +1,4 @@
-import { assess, num, resolve, near, secs, tokensPerCall, type Part } from './model.ts'
+import { assess, num, resolve, near, secs, tokensPerCall, type Destination, type Part } from './model.ts'
 import { evaluate } from './formula.ts'
 import { rank, Random, sorted } from './stats.ts'
 import type { Call, Design, Fault, Kind, Pattern, Scenario, Shape } from './types.ts'
@@ -9,11 +9,13 @@ import type { Call, Design, Fault, Kind, Pattern, Scenario, Shape } from './type
  * stopped waiting. Nothing here is drawn from a curve. Same design and seed, same run.
  */
 export type Outcome = 'ok' | 'late' | 'failed' | 'limited'
-export interface Span { part: string; label: string; at: number; wait: number; took: number; ok: boolean; note?: string }
+export interface Span { part: string; label: string; at: number; wait: number; took: number; ok: boolean; note?: string; product?: string; standby?: boolean; cacheResult?: 'hit' | 'miss' | 'error' }
 export interface Trace { id: number; at: number; took: number; outcome: Outcome; spans: Span[] }
 export interface PartStats { calls: number; attempts: number; failed: number; turnedAway: number; waitMean: number; waitMax: number; busy: number; queueMax: number; units: number }
 export interface Moment { t: number; offered: number; ok: number; bad: number; p95: number; busy: Record<string, number>; queue: Record<string, number> }
 export interface Run {
+  /** Sampling target supplied by the caller. Actual arrivals vary. */
+  requested: number
   seconds: number; seed: number; shape: Shape; faults: Fault[]
   /** How many real requests each one followed stands for. One, except in very busy systems. */
   each: number
@@ -105,14 +107,14 @@ export class Station {
 class Bucket {
   private level: number; private last = 0; readonly weight: number; private rate: number; private burst: number
   constructor(perSecond: number, burstSeconds: number, weight: number) { this.rate = perSecond / 1000; this.burst = Math.max(perSecond * burstSeconds, weight); this.level = this.burst; this.weight = weight }
-  take(now: number, share = 1): boolean {
+  take(now: number, share = 1, weight = this.weight): boolean {
     this.level = Math.min(this.burst, this.level + (now - this.last) * this.rate); this.last = now
-    if (this.level < this.weight * share) return false
-    this.level -= this.weight * share
+    if (this.level < weight * share) return false
+    this.level -= weight * share
     return true
   }
 }
-interface Live { part: Part; station?: Station; buckets: Bucket[]; spareBucket?: Bucket; calls: number; attempts: number; failed: number; away: number; recent: number[]; openUntil: number }
+interface Live { part: Part; station?: Station; buckets: Bucket[]; calls: number; attempts: number; failed: number; away: number; recent: number[]; openUntil: number }
 interface Req {
   id: number; at: number; gone: boolean; spans: Span[] | null; tries: number; why: 'failed' | 'limited'
   /** Actions that happened although the answer was lost, and actions done in this try of a job. */
@@ -134,8 +136,8 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
   const r = resolve(scenario, pattern, design)
   const sized = assess(scenario, pattern, design)
   const k = design.knobs
-  const real = Math.max(1e-6, r.peakRps)
-  const seconds = options.seconds ?? Math.min(4 * 3600, Math.max(real * 60 > 30000 ? Math.max(8, 30000 / real) : 60, want / real))
+  const real = Math.max(0, r.peakRps)
+  const seconds = Math.max(0, options.seconds ?? (want > 0 && real > 0 ? Math.min(4 * 3600, Math.max(real * 60 > 30000 ? Math.max(8, 30000 / real) : 60, want / real)) : 0))
   const each = Math.max(1, Math.ceil(real * seconds / MOST)), rate = real / each
   const end = seconds * 1000
   const rand = new Random(seed)
@@ -147,17 +149,23 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
 
   /* ------------------------------ Set up ------------------------------- */
   const live = new Map<string, Live>()
+  // One shared bucket per product, charged at the size of the individual caller.
+  const tokenPools = new Map<string, { main: Bucket; spare?: Bucket }>()
   const start = shapeAt(shape, 0)
   for (const part of r.parts.values()) {
     const s = sized.parts.get(part.id)!
-    const l: Live = { part: { ...part, product: s.product, holdMs: s.holdMs, minUnits: s.minUnits, maxUnits: s.maxUnits }, buckets: [], calls: 0, attempts: 0, failed: 0, away: 0, recent: [], openUntil: 0 }
+    const l: Live = { part: s, buckets: [], calls: 0, attempts: 0, failed: 0, away: 0, recent: [], openUntil: 0 }
     if (part.product.scale) l.station = new Station(clock, Math.max(s.minUnits, Math.min(s.maxUnits, Math.ceil(s.peakUnits * Math.min(1, start + 0.1)))), part.slots / each, Math.ceil(400 / each))
     const one = { ...part.vars, peak: 1 }
-    const m = part.product.model
-    if (m && Number.isFinite(m.tpm)) {
-      const weight = Math.max(1, tokensPerCall(part, k) * (1 - k.batchShare))
-      l.buckets.push(new Bucket(s.tokens!.now / 60 / each, 20, weight))
-      if (k.spare) l.spareBucket = new Bucket(s.tokens!.now / k.routes / 60 / each, 20, weight)
+    for (const { product, allowance } of s.destinations ?? []) {
+      if (!allowance) continue
+      const weight = tokensPerCall(part, k)
+      if ((tokenPools.get(product.id)?.main.weight ?? 0) >= weight) continue
+      const rate = allowance.now / 60 / each
+      tokenPools.set(product.id, {
+        main: new Bucket(rate, 20, weight),
+        ...(k.spare ? { spare: new Bucket(rate / k.routes, 20, weight) } : {}),
+      })
     }
     ;(part.product.caps ?? []).forEach((c, i) => {
       if (!c.rejects) return
@@ -197,18 +205,29 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
     next(0)
   }
 
-  function* attempt(c: Call, l: Live, q: Req, useSpare: boolean): Work {
+  function* attempt(c: Call, l: Live, q: Req, useSpare: boolean, destination?: Destination): Work {
     const p = l.part
+    const ms = destination?.ms ?? p.ms
     l.attempts++
     const began = clock.now
-    const note = (ok: boolean, wait: number, why?: string) => { if (q.spans && q.spans.length < 60) q.spans.push({ part: p.id, label: c.label, at: (began - q.at) / 1000, wait: wait / 1000, took: (clock.now - began) / 1000, ok, ...(why ? { note: why } : {}) }) }
+    const note = (ok: boolean, wait: number, why?: string) => {
+      if (q.spans && q.spans.length < 60) q.spans.push({
+        part: p.id, label: c.label, at: (began - q.at) / 1000, wait: wait / 1000, took: (clock.now - began) / 1000, ok,
+        ...(destination ? { product: destination.product.id } : {}), ...(useSpare ? { standby: true } : {}),
+        ...(c.hit && !ok ? { cacheResult: 'error' as const } : {}), ...(why ? { note: why } : {}),
+      })
+    }
     if (k.breaker && clock.now < l.openUntil && !useSpare) { note(false, 0, 'not tried: the breaker is open'); return false }
     if (!useSpare && hit(p.id, 'down')) { yield Math.min(60, p.ms * 3 + 2) * (1 + rand.next()); note(false, 0, 'no answer: the part is down'); return false }
     const squeeze = hit(p.id, 'limit'), slow = hit(p.id, 'slow')
     // A system that has slowed down can also carry less.
     const weight = (squeeze ? squeeze.by ?? 4 : 1) * (slow && !useSpare ? slow.by ?? 5 : 1)
-    for (const b of useSpare && l.spareBucket ? [l.spareBucket] : useSpare && k.standby.includes(p.id) ? [] : l.buckets) {
-      if (!b.take(clock.now, weight)) { l.away++; q.why = 'limited'; yield 25; note(false, 0, 'turned away: over its limit'); return false }
+    const pool = destination && tokenPools.get(destination.product.id)
+    const bucket = useSpare && pool?.spare ? pool.spare : pool?.main
+    const standby = useSpare && k.standby.includes(p.id)
+    if ((bucket && !bucket.take(clock.now, weight, tokensPerCall(p, k))) ||
+        (!standby && l.buckets.some(b => !b.take(clock.now, weight)))) {
+      l.away++; q.why = 'limited'; yield 25; note(false, 0, 'turned away: over its limit'); return false
     }
     let wait = 0
     if (l.station) {
@@ -217,9 +236,9 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
       if (wait < 0) { l.away++; note(false, 0, 'turned away: the queue was full'); return false }
     }
     if (p.kind === 'model') { modelCalls++; if (q.gone) modelWaste++ }
-    const own = rand.gamma(p.ms, p.product.cv ?? 0.3) * (slow && !useSpare ? slow.by ?? 5 : 1)
+    const own = rand.gamma(ms, destination?.product.cv ?? p.product.cv ?? 0.3) * (slow && !useSpare ? slow.by ?? 5 : 1)
     // Models may take most of the time allowed. Everything else is given up on sooner.
-    const limit = p.kind === 'approval' ? Infinity : q.aside ? Math.max(5000, p.ms * k.giveUp) : p.kind === 'model' ? patience * 0.7 : Math.min(patience * 0.7, Math.max(pause * 2, p.ms * k.giveUp))
+    const limit = p.kind === 'approval' ? Infinity : q.aside ? Math.max(5000, ms * k.giveUp) : p.kind === 'model' ? patience * 0.7 : Math.min(patience * 0.7, Math.max(pause * 2, ms * k.giveUp))
     let ok = true, why: string | undefined
     if (!c.inside && own > limit) { yield limit; ok = false; why = 'took too long'; if (c.effect && rand.chance(0.7)) q.extra++; const st = l.station; if (st) clock.in(own - limit, () => st.leave()) }
     else {
@@ -251,7 +270,7 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
 
   function* one(c: Call, q: Req): Work {
     const l = live.get(c.to)
-    if (!l) return c.inside ? yield* inner(c, q) : true
+    if (!l) return c.inside ? yield* inner(c, q) : !pattern.parts[c.to]?.core
     l.calls++
     const kind = l.part.kind
     // A failed job goes back on the queue. A durable workflow goes on from the step that failed. With neither, it is lost.
@@ -259,44 +278,67 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
     const tries = job ? (queued && !durable ? 2 + k.retries : 1) : RETRIED.has(kind) && (!c.inside || kind === 'tools') ? 1 + k.retries : 1
     if (job) q.durable = durable
     const copy = k.standby.includes(c.to)
+    // Select once per logical call. A retry stays with its original destination.
+    const routes = l.part.destinations
+    const destination = routes && routes.length > 1 && !rand.chance(routes[0]!.share) ? routes[1] : routes?.[0]
     for (let i = 0; i < tries; i++) {
       if (i > 0) yield (job ? Math.max(1500, pause) : pause) * 2 ** i * (0.5 + rand.next())
       if (job) { q.extra += q.done; q.done = 0 }
       const resting = k.breaker && clock.now < l.openUntil
-      const ok = yield* attempt(c, l, q, false)
+      let ok = yield* attempt(c, l, q, false, destination)
       if (!c.inside && !resting) {
         l.recent.push(ok ? 0 : 1)
         if (l.recent.length > 20) l.recent.shift()
         if (k.breaker && !ok && l.recent.length >= 10 && l.recent.filter(Boolean).length >= 10) { l.openUntil = clock.now + 10000; l.recent = [] }
       }
+      if (!ok) {
+        l.failed++
+        if ((kind === 'model' && (k.spare || k.routes > 1)) || copy) {
+          ok = yield* attempt(c, l, q, true, destination)
+          if (!ok) l.failed++
+        }
+      }
       if (ok) {
         if (c.effect) { if (q.extra > 0) { if (!k.idempotent) duplicates++; q.extra-- } q.done++ }
         return true
       }
-      l.failed++
-      if ((kind === 'model' && (k.spare || k.routes > 1)) || copy) {
-        l.attempts--
-        if (yield* attempt(c, l, q, true)) return true
-      }
     }
     if (kind === 'external' && k.defer) { deferred++; return true }
-    return SOFT.has(kind)
+    return false
   }
 
   function* route(calls: Call[], q: Req): Work {
     let skip = false
+    let choices: Map<string, Call> | undefined
     for (const c of calls) {
       if (c.unless && live.has(c.unless)) continue
+      if (skip && !c.later) continue
+      if (c.choice) {
+        choices ??= new Map()
+        if (!choices.has(c.choice)) {
+          const options = calls.filter(x => x.choice === c.choice && live.has(x.to) && num(x.p, flow, 1) > 0)
+          if (!options.length) return false
+          let draw = rand.next()
+          choices.set(c.choice, options.find(x => (draw -= num(x.p, flow, 1)) < 0) ?? options.at(-1)!)
+        }
+        if (choices.get(c.choice) !== c) continue
+      }
       const expected = num(c.n, flow, 1)
-      const times = (rand.chance(num(c.p, flow, 1)) ? 1 : 0) * (Math.floor(expected) + (rand.chance(expected % 1) ? 1 : 0))
+      const times = (c.choice || rand.chance(num(c.p, flow, 1)) ? 1 : 0) * (Math.floor(expected) + (rand.chance(expected % 1) ? 1 : 0))
       if (c.later) { for (let i = 0; i < times; i++) go(one(c, { ...q, spans: null, extra: 0, done: 0, durable: false, aside: true })); continue }
-      if (skip) continue
       for (let i = 0; i < times; i++) {
         let ok = yield* one(c, q)
+        // A tolerated failure lets the rest of the request proceed. It cannot be a cache hit.
+        if (!ok && live.has(c.to) && SOFT.has(live.get(c.to)!.part.kind)) continue
         for (let again = 0; !ok && q.durable && again < 1 + k.retries; again++) { yield 1500 * 2 ** again * (0.5 + rand.next()); ok = yield* one(c, q) }
         if (!ok) return false
+        if (c.hit && live.has(c.to)) {
+          skip = rand.chance(num(c.hit, flow, 0))
+          const span = q.spans?.at(-1)
+          if (span?.part === c.to && span.ok) span.cacheResult = skip ? 'hit' : 'miss'
+          if (skip) break
+        }
       }
-      if (c.hit && live.has(c.to) && !hit(c.to, 'down') && rand.chance(num(c.hit, flow, 0))) skip = true
     }
     return true
   }
@@ -326,7 +368,7 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
       nextArrival()
     })
   }
-  nextArrival()
+  if (rate > 0 && end > 0) nextArrival()
 
   /* ------------------------------ Growing ------------------------------ */
   const moments: Moment[] = []
@@ -372,9 +414,9 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
   }
   const finished = count.ok + count.late + count.failed + count.limited
   const run: Run = {
-    seconds, seed, shape, faults, each, requests: finished, ...count, okRate: finished ? count.ok / finished : 1,
+    seconds, seed, shape, faults, each, requested: want, requests: finished, ...count, okRate: finished ? count.ok / finished : 0,
     p50: rank(all, 0.5) / 1000, p95: rank(all, 0.95) / 1000, p99: rank(all, 0.99) / 1000, mean: all.length ? all.reduce((a, b) => a + b, 0) / all.length / 1000 : 0,
-    offered: requests * each / seconds, goodput: count.ok * each / seconds, duplicates: duplicates * each, deferred: deferred * each, wasted: modelCalls ? modelWaste / modelCalls : 0, attemptsPerCall: calls ? attempts / calls : 1,
+    offered: seconds ? requests * each / seconds : 0, goodput: seconds ? count.ok * each / seconds : 0, duplicates: duplicates * each, deferred: deferred * each, wasted: modelCalls ? modelWaste / modelCalls : 0, attemptsPerCall: calls ? attempts / calls : 0,
     moments, parts, traces: traces.sort((a, b) => a.at - b.at), story: [],
   }
   run.story = tell(run, scenario, r.parts, k.timeoutS)
@@ -383,6 +425,7 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
 
 /** What happened, in time order and plain words. Every sentence comes from the run's own numbers. */
 function tell(run: Run, scenario: Scenario, parts: Map<string, Part>, patience: number): string[] {
+  if (!run.requests) return ['Untested. No requests finished. Increase the duration or traffic and run again.']
   const name = (id: string) => parts.get(id)?.name ?? id
   const clockTime = (t: number) => (run.seconds > 5400 ? `${(t / 3600).toFixed(1)} h` : run.seconds > 300 ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : `${t.toFixed(run.seconds < 20 ? 1 : 0)} s`)
   const out: { t: number; s: string }[] = []
@@ -414,4 +457,4 @@ function tell(run: Run, scenario: Scenario, parts: Map<string, Part>, patience: 
 }
 /** A short run cannot prove 99.95%. This allows for the luck of the draw, so one failure in a thousand does not sink a good design. */
 export const failuresAllowed = (requests: number, ok: number) => { const f = requests * (1 - ok / 100); return f + 1.64 * Math.sqrt(Math.max(f, 0.3)) }
-export const meets = (run: Run, s: Scenario) => run.requests - run.ok <= failuresAllowed(run.requests, s.slo.ok) && run.p95 <= s.slo.p95
+export const meets = (run: Run, s: Scenario) => run.requests > 0 && run.ok > 0 && run.requests - run.ok <= failuresAllowed(run.requests, s.slo.ok) && run.p95 <= s.slo.p95

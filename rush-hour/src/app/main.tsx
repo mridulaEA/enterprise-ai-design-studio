@@ -11,8 +11,8 @@ import { OnCall } from './pages/oncall.tsx'
 import { Portfolio } from './pages/portfolio.tsx'
 import { ScenarioPage, StoryPage } from './pages/scenario.tsx'
 import { Studio } from './pages/studio.tsx'
-import { go, href, useRoute } from './route.ts'
-import { openCode, scenarioOf, store } from './store.ts'
+import { go, href, swap, useRoute } from './route.ts'
+import { openCode, scenarioOf, store, useStorageProblem, useImportNotice } from './store.ts'
 import { host } from './ui.tsx'
 
 declare module 'react' { namespace JSX { interface IntrinsicElements { 'claude-people': object; 'claude-comment': object; 'claude-share': object } } }
@@ -40,13 +40,17 @@ class Safe extends Component<{ children: ReactNode; at: string }, { broke: boole
   override render() { return this.state.broke ? <div className="band gap"><h1>This page has stopped</h1><p>Something went wrong while drawing it. Your saved work is safe.</p><div className="row"><a className="button main" href={href('home')}>Go to the start</a><button type="button" className="quiet" onClick={() => location.reload()}>Load it again</button></div></div> : this.props.children }
 }
 const Lost = ({ what }: { what: string }) => <div className="band gap"><h1>No such {what}</h1><p>It may have been renamed, or it was made in another browser.</p><div className="row"><a className="button main" href={href('scenarios')}>See all scenarios</a></div></div>
+function Messages(){
+  const error=useStorageProblem(),note=useImportNotice()
+  return <>{error&&<div className="band slim note" role="alert">{error} <button type="button" className="quiet" onClick={store.retry}>Retry saving</button></div>}{note&&<div className="band slim note" role="status">{note} <button type="button" className="quiet" onClick={store.dismiss}>Dismiss</button></div>}</>
+}
 function App() {
   const r = useRoute(), known = r.id && scenarioOf(r.id)
-  useEffect(() => { if (r.page === 'open') { const id = openCode(r.id); go(id ? 'lab' : 'home', id ?? '') } }, [r.page, r.id])
+  useEffect(() => { if (r.page === 'open') { const id = openCode(r.id); swap(id ? 'lab' : 'home', id ?? '') } }, [r.page, r.id])
   useEffect(() => { document.documentElement.lang = 'en'; const s = r.id ? scenarioOf(r.id) : undefined; if (self === top) document.title = s ? `${s.title} · Rush Hour studio` : 'Rush Hour studio' }, [r])
   const page = r.page === 'scenarios' ? <Catalogue start={r.id} /> : r.page === 'scenario' ? (known ? <ScenarioPage id={r.id} /> : <Lost what="scenario" />) : r.page === 'story' ? (known ? <StoryPage id={r.id} /> : <Lost what="scenario" />) : r.page === 'lab' ? (known ? <LabPage key={r.id} id={r.id} /> : <Lost what="scenario" />)
     : r.page === 'studio' ? <Studio tab={r.id} /> : r.page === 'oncall' ? <OnCall id={r.id} /> : r.page === 'ideas' ? <Ideas id={r.id} /> : r.page === 'portfolio' ? <Portfolio /> : r.page === 'library' ? <Library tab={r.id} at={r.tab} /> : r.page === 'open' ? <div className="band"><p>Opening the design…</p></div> : <Home />
-  return <><a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to the page</a><Top page={r.page} /><main id="main" tabIndex={-1}><Safe at={`${r.page}/${r.id}`}>{page}</Safe></main><Foot /></>
+  return <><a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to the page</a><Top page={r.page} /><Messages /><main id="main" tabIndex={-1}><Safe at={`${r.page}/${r.id}`}>{page}</Safe></main><Foot /></>
 }
 const start = (kept?: unknown) => { if (kept) store.restore(kept); createRoot(document.getElementById('root')!).render(<App />) }
 type Hot = { ready?(f: (d: unknown) => void): void; snapshot?(f: () => unknown): void; data?: unknown }

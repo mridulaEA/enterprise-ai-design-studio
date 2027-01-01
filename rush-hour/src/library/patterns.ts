@@ -252,7 +252,8 @@ export const patterns: Pattern[] = [
     plan: [
       ask('edge', 'a model call'),
       ask('gateway', 'routes the call', { inside: [
-        ask('identity', 'which team is this?'), ask('cache', 'is there budget left?', { hit: 'cacheHit' }), ask('guard', 'checks the message', { p: 0.8 }), ask('helper', 'answers the simple ones', { p: 0.4 }), ask('llm', 'answers the rest', { p: 0.6 }),
+        ask('identity', 'which team is this?'), ask('cache', 'looks for a recent answer', { hit: 'cacheHit' }), ask('guard', 'checks the message', { p: 0.8 }),
+        ask('helper', 'answers the simple ones', { choice: 'answer', p: 0.4 }), ask('llm', 'answers the rest', { choice: 'answer', p: 0.6 }),
         ask('ledger', 'records the cost', { later: true }), ask('trace', 'keeps the record', { later: true }), ask('evals', 'tests models', { later: true, p: 0.005 }),
       ] }),
     ],
