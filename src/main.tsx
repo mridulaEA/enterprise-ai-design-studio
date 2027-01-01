@@ -1171,9 +1171,11 @@ function App() {
           </p>
           <h3>Build a new design</h3>
           <p>
-            The local planner ranks combinations using the simulator. Live agent mode, when configured on
-            the server, sends your brief, constraints and selected scenario context to the configured model
-            on explicit submission. Review all generated content.
+            The local planner ranks combinations using the simulator.{' '}
+            {import.meta.env.MODE === 'pages'
+              ? 'This GitHub Pages edition runs entirely in your browser. Your brief stays on this device.'
+              : 'Live agent mode, when configured on the server, sends your brief, constraints and selected scenario context to the configured model on explicit submission.'}{' '}
+            Review all generated content.
           </p>
           <h3>Before a client review</h3>
           <p>
