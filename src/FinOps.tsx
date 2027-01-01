@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Check, Download, Undo2 } from 'lucide-react'
 import type { Scenario } from './catalog'
 import { simulate, models, type Config } from './engine'
-import { details, download, fmt, partKeys, providers, time } from './design'
+import { details, download, fmt, providers, time } from './design'
 import './finops.css'
 
 const money = (n: number) =>
@@ -33,6 +33,8 @@ export function FinOps({ s, c, set }: Props) {
   const used = (r.cost / c.budget) * 100
   const max = Math.max(...quotes.map((x) => x.result.cost))
   const names = details(s, c)
+  const partKeys = r.architecture.keys
+  const driver = r.architecture.finops
   const parts = partKeys
     .filter((k) => r.parts[k].cost > 0)
     .sort((a, b) => r.parts[b].cost - r.parts[a].cost)
@@ -94,6 +96,7 @@ export function FinOps({ s, c, set }: Props) {
   }
 
   function exportCosts() {
+    const columns = [...new Set(quotes.flatMap((q) => q.result.architecture.keys))]
     const fields = [
       'scenario',
       'deployment',
@@ -117,13 +120,17 @@ export function FinOps({ s, c, set }: Props) {
       'p95_ms',
       'peak_utilization_percent',
       'fault',
+      'component_outage',
       'load',
       'cache_hit_percent',
       'replicas',
       'quota',
       'guardrails',
       'failover',
-      ...partKeys.map((k) => k + '_usd'),
+      'driver_node',
+      'units_per_call',
+      'monthly_units',
+      ...columns.map((k) => k + '_usd'),
     ]
     const rows = quotes.map(({ provider, result: q, successful, unit }) => [
       s.id,
@@ -148,13 +155,17 @@ export function FinOps({ s, c, set }: Props) {
       q.latency.toFixed(2),
       q.util.toFixed(2),
       c.failure,
+      q.fault ?? '',
       c.load,
       c.cache,
       c.replicas,
       c.quota,
       c.guardrails,
       c.failover,
-      ...partKeys.map((k) => q.parts[k].cost),
+      q.architecture.finops.node,
+      q.expense.units,
+      q.expense.volume,
+      ...columns.map((k) => q.parts[k]?.cost ?? 0),
     ])
     const csv = [fields, ...rows]
       .map((row) => row.map((value) => '"' + String(value).replaceAll('"', '""') + '"').join(','))
@@ -168,7 +179,10 @@ export function FinOps({ s, c, set }: Props) {
         <div>
           <strong>{s.title}</strong>
           <small>
-            {c.model} · {fmt(c.load, 2)}× load · {c.failure === 'None' ? 'Normal conditions' : c.failure}
+            {c.model} · {fmt(c.load, 2)}× load ·{' '}
+            {[c.failure !== 'None' && c.failure, r.fault && r.architecture.byId[r.fault].label + ' offline']
+              .filter(Boolean)
+              .join(' · ') || 'Normal conditions'}
           </small>
         </div>
         <button className="outline" onClick={exportCosts}>
@@ -205,6 +219,39 @@ export function FinOps({ s, c, set }: Props) {
           <small>{scale(current.successful)} successful requests</small>
         </div>
       </div>
+      <section className="lab-note">
+        <h3>
+          {driver.driver} · {names[driver.node][0]}
+        </h3>
+        <p>
+          {fmt(r.expense.volume)} monthly units × {money(r.expense.rate)} per million +{' '}
+          {money(r.expense.setup)} fixed = <b>{money(r.parts[driver.node].cost)}</b>
+        </p>
+        <div className="driver-row">
+          <label>
+            Work units per call{' '}
+            <input
+              key={driver.node + ':' + r.expense.units}
+              className="lab-number"
+              type="number"
+              min="0.01"
+              max="1000"
+              step="any"
+              defaultValue={r.expense.units}
+              onBlur={(e) => {
+                if (e.target.validity.valid && e.target.value) set({ driverUnits: e.target.valueAsNumber })
+                else e.target.value = String(r.expense.units)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur()
+              }}
+            />
+          </label>
+          <button className="outline" onClick={() => set({ driverUnits: undefined })}>
+            Use plan estimate
+          </button>
+        </div>
+      </section>
       {r.error > 0 && (
         <p className="fo-warning">
           Peak errors affect {fmt(r.error, 2)}% of requests. Unit costs assume this rate lasts all month.

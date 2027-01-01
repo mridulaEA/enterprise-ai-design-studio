@@ -49,7 +49,7 @@ test('local plan is repeatable, preserves targets and explains a transient and a
 })
 
 test('tight budget prioritizes baseline service, faster latency changes the selected model', () => {
-  const { scenario, config, review } = plan({ ...brief, budget: 800 })
+  const { scenario, config, review } = plan({ ...brief, budget: 890 })
   assert.ok(simulate(scenario, config).healthy)
   assert.ok(simulate(scenario, { ...config, failure: 'Traffic spike' }).error > 0)
   assert.match(review, /misses targets/)

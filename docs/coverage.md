@@ -7,7 +7,7 @@ The [page inventory](page-index.csv) records the public routes. Each topic below
 ## How to read the mapping
 
 - **Scope.** The original screens advertise 615 walkthrough steps and 414 challenges. Those counts describe the reference site. This mapping tracks subject coverage only. Individual exercises, component options, prices and account behavior differ.
-- **Architecture.** All studio cases use one nine-component service graph. The workload, service labels, data source, actions, risks, success measures and testing guidance vary. A batch pipeline, edge device or training job may need a different topology for implementation.
+- **Architecture.** The local planner generates a component graph from each use case and its constraints. The coverage check compares the directed component connections after sorting, independently of labels. See [the generated graph inventory](architectures.md).
 - **Walkthrough.** Each case has four written stages covering identity and access, data and context, decision flow, and quality and operations.
 - **Practice.** Five challenges are shared across designs. Exercise peak demand, restore capacity, interrupt the primary model, verify failover and complete a review with evidence for eight controls. Business success measures are proposed targets for a separate evaluation. The simulator estimates capacity, cost and latency.
 - **Navigation.** Append a studio path below to the running app origin. The three paths in each row open the simulator, brief and guided build in that order. The links in the first column lead to the public reference site.

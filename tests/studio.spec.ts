@@ -1,3 +1,4 @@
+import { defaults, simulate } from '../src/engine'
 import { test, expect } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { scenarios } from '../src/catalog'
@@ -6,7 +7,7 @@ test('load changes, failure recovery, tuning and persistence', async ({ page }) 
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   const dialog = page.getByRole('dialog')
   await expect(button('Healthy')).toBeVisible()
-  await expect(page.locator('.metrics')).toContainText('$780')
+  await expect(page.locator('.metrics')).toContainText('$831')
   await button('5×').click()
   await expect(button('Overloaded')).toBeVisible()
   await expect(page.locator('.counter')).toHaveText('1/5')
@@ -59,7 +60,7 @@ test('save, compare, restore and round-trip exported design', async ({ page }) =
     data[format] = await readFile(await (await download).path(), 'utf8')
   }
   expect(JSON.parse(data.JSON).config.provider).toBe('AWS')
-  expect(data.CSV.trim().split('\n')).toHaveLength(10)
+  expect(data.CSV.trim().split('\n')).toHaveLength(JSON.parse(data.JSON).architecture.nodes.length + 1)
   expect(data.Markdown).toContain('Amazon Cognito')
   expect(data.SVG).toContain('API Gateway')
   expect(data.SVG).not.toContain('<script')
@@ -80,7 +81,12 @@ test('all studio, walk and brief routes render with distinct scenarios', async (
     const route = '/#/studio/' + s.id
     await page.goto(route)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(s.title)
-    await expect(page.locator('.diagram .node')).toHaveCount(9)
+    const graph = simulate(s, defaults(s)).architecture
+    const rendered = page.locator('.diagram .node')
+    await expect(rendered).toHaveCount(graph.nodes.length)
+    expect(await rendered.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-node')))).toEqual(
+      graph.keys,
+    )
     await page.goto(route + '/brief')
     await expect(page.getByRole('dialog')).toContainText(s.test)
     await page.goto(route + '/build')
@@ -133,4 +139,12 @@ test('model rate breakdown and alternatives reprice the actual design', async ({
   await page.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByLabel('Language model')).toHaveValue('GPT-4.1')
   await expect(page.locator('.state')).toHaveText('Review needed')
+})
+
+test('malformed saved versions do not prevent opening the studio', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('forma-1:saved', '{}'))
+  await page.goto('/#/studio/knowledge')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Enterprise knowledge assistant')
+  await page.getByRole('button', { name: 'My designs' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
 })

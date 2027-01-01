@@ -9,9 +9,10 @@
     "preview": "vite preview",
     "test": "tsx --test tests/*.test.ts",
     "test:ui": "playwright test",
-    "check": "npm test && npm run coverage -- --check && npm run build && npm run test:ui",
+    "check": "npm test && npm run coverage -- --check && npm run architectures -- --check && npm run build && npm run test:ui",
     "start": "node server.mjs",
     "offline": "npm run build && node scripts/standalone.mjs",
+    "architectures": "tsx scripts/architectures.ts",
     "coverage": "tsx scripts/coverage.ts"
   },
   "engines": {

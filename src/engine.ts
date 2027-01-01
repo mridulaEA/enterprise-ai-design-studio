@@ -1,8 +1,15 @@
 import type { Scenario } from './catalog'
 
-export type Part =
-  'client' | 'gateway' | 'identity' | 'app' | 'guard' | 'model' | 'data' | 'monitor' | 'cache'
+import { architecture, isBackend, operations, reviewFraction, schedule } from './architecture'
+import type { Blueprint } from '../blueprint.mjs'
+export type Part = string
 export type Config = {
+  generated?: Blueprint
+  generationReview?: string
+  nodeFault?: string
+  skipReview?: boolean
+  driverUnits?: number
+
   users: number
   requests: number
   load: number
@@ -108,7 +115,27 @@ function measure(cost: number, demand: number, limit: number, unit: string, base
   return { cost: cents(cost), demand, limit, unit, util: 100 * fraction, ms: baseMs * delay }
 }
 
+export function updateConfig(s: Scenario, current: Config, patch: Partial<Config>): Config {
+  const next = { ...current, ...patch }
+  const graph = architecture(s, next)
+  if (
+    !Object.hasOwn(patch, 'driverUnits') &&
+    next.driverUnits !== undefined &&
+    architecture(s, current).finops.node !== graph.finops.node
+  )
+    delete next.driverUnits
+  if (next.nodeFault && !graph.keys.includes(next.nodeFault)) delete next.nodeFault
+  return next
+}
+
+export function activeOnRoute(id: string, review: boolean, blocked: boolean) {
+  if (id === 'approval') return review
+  return !blocked || !['notify', 'delivery', 'ledger', 'archive'].includes(id)
+}
+
 export function simulate(s: Scenario, c: Config) {
+  const graph = architecture(s, c)
+  const reviews = graph.byId.approval && !c.skipReview ? reviewFraction(graph) : 0
   const { calls, reads } = profiles[s.family]
   const model = modelFor(s, c.model)
   const daily = c.users * c.requests * c.load
@@ -132,7 +159,7 @@ export function simulate(s: Scenario, c: Config) {
 
   // Demand uses peak traffic. Monthly costs use offered volume at steady load.
   // Each component's ms is its contribution to the selected latency path.
-  const parts: Record<Part, Measurement> = {
+  const core: Record<Part, Measurement> = {
     client: measure(0, rps, 110 * replicas, 'req/s', 30),
     gateway: measure(rate * (35 + 3 * volume), rps, 50 * replicas, 'req/s', 15),
     identity: measure(rate * (15 + 0.001 * c.users * c.load), rps, 75 * replicas, 'req/s', 12),
@@ -140,19 +167,13 @@ export function simulate(s: Scenario, c: Config) {
     guard: c.guardrails
       ? measure(rate * 18 * volume, rps, 22 * replicas, 'req/s', 28)
       : measure(0, 0, 22 * replicas, 'req/s', 0),
-    model: measure(
-      modelCost,
-      modelDemand,
-      modelLimit,
-      model.ml ? 'pred/s' : 'tokens/min',
-      tailUsesBackend ? calls * callMs : 0,
-    ),
+    model: measure(modelCost, modelDemand, modelLimit, model.ml ? 'pred/s' : 'tokens/min', calls * callMs),
     data: measure(
       rate * (25 * replicas + 8 * volume * miss * reads),
       rps * miss * reads,
       (18 * replicas) / slow,
       'reads/s',
-      tailUsesBackend ? 20 * slow * reads : 0,
+      20 * slow * reads,
     ),
     monitor: measure(rate * (12 * replicas + 5 * volume), rps, 55 * replicas, 'events/s', 6),
     cache: cacheEnabled
@@ -165,12 +186,36 @@ export function simulate(s: Scenario, c: Config) {
         )
       : measure(0, 0, 65 * replicas, 'req/s', 0),
   }
+  const parts: Record<string, Measurement> = {}
+  const driver = graph.finops
+  const units = c.driverUnits ?? driver.units
+  const expense = { units, volume: 0, rate: 0, setup: 0 }
+  for (const key of graph.keys) {
+    if (core[key]) {
+      parts[key] = core[key]
+      continue
+    }
+    const [, fixed, price, capacity, ms] = operations[key]
+    const fraction = key === 'approval' ? reviews : isBackend(key) ? miss : 1
+    const multiplier = fraction * (key === driver.node ? units : 1)
+    const volumeM = volume * multiplier
+    const provisioned = fixed * rate * replicas
+    parts[key] = measure(
+      provisioned + price * rate * volumeM,
+      rps * multiplier,
+      capacity * replicas,
+      'units/s',
+      fraction ? ms * (key === driver.node ? Math.sqrt(units) : 1) : 0,
+    )
+    if (key === driver.node)
+      Object.assign(expense, { volume: volumeM * 1e6, rate: price * rate, setup: provisioned })
+  }
   if (outage) {
     // Mark the model saturated without introducing an infinite percentage.
     parts.model.util = Math.max(100, parts.model.util)
     parts.model.limit = 0
-    parts.model.ms = tailUsesBackend ? 3000 : 0
-  } else if (c.failure === 'Model outage' && c.failover && tailUsesBackend) {
+    parts.model.ms = 3000
+  } else if (c.failure === 'Model outage' && c.failover) {
     parts.model.ms += 100
   }
 
@@ -184,28 +229,68 @@ export function simulate(s: Scenario, c: Config) {
   // Add the link delay after scaling colocated ML timings.
   if (c.provider === 'Hybrid') {
     parts.gateway.cost = cents(parts.gateway.cost + 125 + 30 * volume * miss)
-    if (tailUsesBackend) parts.gateway.ms += 24
   } else if (c.provider === 'Cloud agnostic') {
     parts.app.cost = cents(parts.app.cost + 45)
     parts.app.ms += 4
   }
-  const front = peakPart(keys.filter((key) => key !== 'model' && key !== 'data'))
+  const fault =
+    c.nodeFault && graph.keys.includes(c.nodeFault) && parts[c.nodeFault].demand > 0
+      ? c.nodeFault
+      : undefined
+  if (fault) {
+    parts[fault].limit = 0
+    parts[fault].util = Math.max(100, parts[fault].util)
+    parts[fault].ms = 1500
+  }
   const bottleneck = peakPart(keys)
-  const util = parts[bottleneck].util
+  const util = Math.max(...keys.map((k) => parts[k].util))
   const cost = cents(keys.reduce((sum, key) => sum + parts[key].cost, 0))
-  const latency = keys.reduce((sum, key) => sum + parts[key].ms, 0)
-  // Hits can still complete during a backend failure. Count each dropped request once.
-  const sharedLoss = 1 - 100 / Math.max(100, parts[front].util)
-  const missLoss = outage ? 1 : 1 - 100 / Math.max(100, util)
+  const routeTimes = (backend: boolean) =>
+    Object.fromEntries(
+      keys.map((k) => {
+        let ms = parts[k].ms
+        if (isBackend(k) && !backend) ms = 0
+        if (k === 'gateway' && c.provider === 'Hybrid' && !faultOnGateway) ms += 24 * Number(backend)
+        return [k, ms]
+      }),
+    )
+  const faultOnGateway = fault === 'gateway'
+  const missTimes = routeTimes(true),
+    hitTimes = routeTimes(false)
+  for (const key of keys) parts[key].ms = (tailUsesBackend ? missTimes : hitTimes)[key]
+  const { latency, critical } = schedule(graph, tailUsesBackend ? missTimes : hitTimes)
+  // Fail only the routes that execute the failed service.
+  function routeLoss(backend: boolean, review: boolean, blocked = false) {
+    const times = backend ? missTimes : hitTimes
+    let peak = 100
+    for (const id of keys) {
+      if (!times[id] || !activeOnRoute(id, review, blocked)) continue
+      if (id === fault || (id === 'model' && outage)) return 1
+      peak = Math.max(peak, parts[id].util)
+    }
+    return 1 - 100 / peak
+  }
+  const losses = {
+    hit: routeLoss(false, false),
+    hitReview: routeLoss(false, true),
+    miss: routeLoss(true, false),
+    missReview: routeLoss(true, true),
+    blocked: routeLoss(false, false, true),
+  }
+  const sharedLoss = (1 - reviews) * losses.hit + reviews * losses.hitReview
+  const missLoss = (1 - reviews) * losses.miss + reviews * losses.missReview
   const error = 100 * (hit * sharedLoss + miss * missLoss)
-  const healthy = util < 100 && error === 0 && latency <= c.latency && cost <= c.budget && c.guardrails
+  const healthy =
+    util < 100 && error === 0 && latency <= c.latency && cost <= c.budget && c.guardrails && !c.skipReview
   const tips: string[] = []
+  if (fault) tips.push('Restore ' + graph.byId[fault].label + ' and replay its downstream requests.')
+  if (c.skipReview) tips.push('Restore review routing before accepting the design.')
   if (outage) tips.push('Enable failover to route model calls to a standby endpoint.')
   if (cacheOffline) tips.push('Restore the cache. Misses now reach the model and data store.')
   if (slow > 1 && miss > 0) tips.push('Restore database performance or add replicas to absorb slow reads.')
   if (c.failure === 'Traffic spike')
     tips.push('Spread peak arrivals across time or provision for three times the normal peak.')
-  if (parts.model.util >= 85 && !outage) {
+  if (parts.model.util >= 85 && !outage && fault !== 'model') {
     const units = Math.ceil((modelDemand * c.quota) / modelLimit / 0.8)
     tips.push(
       units <= 64
@@ -213,8 +298,8 @@ export function simulate(s: Scenario, c: Config) {
         : 'Reduce peak model traffic. Even 64× quota leaves little headroom.',
     )
   }
-  const replicaUtil = Math.max(parts[front].util, parts.data.util)
-  if (replicaUtil >= 85) {
+  const replicaUtil = Math.max(...keys.filter((k) => k !== 'model').map((k) => parts[k].util))
+  if (replicaUtil >= 85 && !fault) {
     const size = Math.ceil((replicaUtil * replicas) / 80)
     tips.push(
       size <= 128
@@ -238,5 +323,24 @@ export function simulate(s: Scenario, c: Config) {
     )
   }
   if (!tips.length) tips.push('Test a traffic spike and compare the result with the current design.')
-  return { cost, latency, rps, util, error, parts, bottleneck, healthy, tips }
+  return {
+    cost,
+    latency,
+    rps,
+    util,
+    error,
+    parts,
+    bottleneck,
+    healthy,
+    tips,
+    architecture: graph,
+    critical,
+    hitTimes,
+    missTimes,
+    sharedLoss,
+    missLoss,
+    losses,
+    expense,
+    fault,
+  }
 }

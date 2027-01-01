@@ -1,9 +1,17 @@
+import { architecture, operations, service, condition } from './architecture'
+import { readBlueprint } from '../blueprint.mjs'
 import { readCustom, type Custom } from './custom'
 import { scenarios, type Scenario } from './catalog'
 import { defaults, models, simulate, type Config, type Part } from './engine'
 
 export type Result = ReturnType<typeof simulate>
+type Revision = Pick<Scenario, 'brief' | 'stages' | 'metric' | 'source' | 'action' | 'risk' | 'test'>
+export function readRevision(s: Revision): Revision {
+  const { brief, stages, metric, source, action, risk, test } = s
+  return { brief, stages, metric, source, action, risk, test }
+}
 export type Design = {
+  revision?: Revision
   custom?: Custom
   id: string
   config: Config
@@ -37,17 +45,6 @@ export const fields = {
   latency: ['P95 target (ms)', 1, 86400000],
   load: ['Load multiplier', 0.1, 20],
 } as const
-export const partKeys: Part[] = [
-  'client',
-  'gateway',
-  'identity',
-  'app',
-  'guard',
-  'model',
-  'data',
-  'cache',
-  'monitor',
-]
 export function details(s: Scenario, c: Config) {
   const vendor = (...names: [string, string, string, string, string]) =>
     names[providers.indexOf(c.provider)]
@@ -131,7 +128,30 @@ export function details(s: Scenario, c: Config) {
   if (c.provider === 'Cloud agnostic')
     tech.app[3] +=
       ' Keep the inference API portable and prove the same workload can run in a second environment.'
-  return tech
+  const plan = architecture(s, c)
+  const result: typeof tech = {}
+  for (const node of plan.nodes) {
+    const k = node.id
+    const operation = operations[k]
+    const info: (typeof tech)[string] = tech[k] ?? [
+      node.label,
+      service(k, c.provider),
+      operation[5] + '. ' + s.source + ' → ' + s.action + '.',
+      'Validate the dependency with a controlled outage and replay a known record.',
+    ]
+    info[0] = node.label
+    if (k === plan.finops.node)
+      info[2] +=
+        ' ' +
+        plan.finops.driver +
+        ' · ' +
+        (c.driverUnits ?? plan.finops.units) +
+        ' units per request on this path.'
+    if (k === plan.monitoring.node)
+      info[3] += ' Alert on ' + plan.monitoring.signal + ' above ' + plan.monitoring.thresholdMs + ' ms.'
+    result[k] = info
+  }
+  return result
 }
 
 export const controls = [
@@ -228,13 +248,36 @@ export function validated(raw: unknown): Design {
     failover: c.failover,
     guardrails: c.guardrails,
   })
+  if (c.generated) cfg.generated = readBlueprint(c.generated)
+  if (c.generationReview && typeof c.generationReview === 'string')
+    cfg.generationReview = c.generationReview.slice(0, 3000)
+  if (c.skipReview === true) cfg.skipReview = true
+  if (c.driverUnits !== undefined) {
+    if (!Number.isFinite(c.driverUnits) || c.driverUnits < 0.01 || c.driverUnits > 1000)
+      throw Error('Invalid work units')
+    cfg.driverUnits = c.driverUnits
+  }
   const checks: Record<string, string> = {}
   controls.forEach((_, i) => {
     const note = d.checks?.[i]
     if (typeof note === 'string' && note.trim()) checks[i] = note.slice(0, 500)
   })
   const achieved = [0, 1, 2, 3, 4].filter((n) => Array.isArray(d.achieved) && d.achieved.includes(n))
-  return { ...fresh(s), config: cfg, checks, achieved }
+  const result: Design = { ...fresh(s), config: cfg, checks, achieved }
+  if (d.revision) {
+    const revision = readCustom({
+      ...s,
+      ...readRevision(d.revision),
+      id: 'custom-validated-case',
+      review: 'Revised draft',
+      origin: cfg.generated ? 'Live agent' : 'Local planner',
+    })
+    result.revision = readRevision(revision)
+  }
+  const effective = result.revision ? { ...s, ...result.revision } : s
+  if (typeof c.nodeFault === 'string' && architecture(effective, cfg).keys.includes(c.nodeFault))
+    cfg.nodeFault = c.nodeFault
+  return result
 }
 export function download(name: string, content: string, type = 'text/plain') {
   const a = document.createElement('a')
@@ -286,10 +329,10 @@ export function report(s: Scenario, d: Design) {
     '',
     '| Component | Example service | USD/month | Demand | Limit | Unit |',
     '|---|---|---:|---:|---:|---|',
-    ...partKeys.map((k) =>
+    ...r.architecture.keys.map((k) =>
       [
         '',
-        ...parts[k].slice(0, 2),
+        ...parts[k].slice(0, 2).map(note),
         r.parts[k].cost.toFixed(2),
         fmt(r.parts[k].demand, 3),
         fmt(r.parts[k].limit, 3),
@@ -298,6 +341,23 @@ export function report(s: Scenario, d: Design) {
       ].join('|'),
     ),
     '',
+    '## Dependencies and checks',
+    '',
+    ...r.architecture.nodes.map(
+      (n) => '- ' + note(n.label) + ' ← ' + (n.after.map((p) => note(parts[p][0])).join(', ') || 'Start'),
+    ),
+    '',
+    'Review rule · ' + note(condition(r.architecture)) + ' → ' + note(r.architecture.evaluation.action),
+    '',
+    'Cost driver · ' + note(r.architecture.finops.driver) + ' × ' + r.expense.units,
+    '',
+    'Monitor · ' +
+      note(r.architecture.monitoring.signal) +
+      ' above ' +
+      r.architecture.monitoring.thresholdMs +
+      ' ms',
+    '',
+    ...(c.generationReview ? [note(c.generationReview), ''] : []),
     '## Next checks',
     '',
     ...r.tips.map((t) => '- ' + t),
@@ -308,6 +368,8 @@ export function report(s: Scenario, d: Design) {
     '',
     '## Model inputs',
     '',
-    ...Object.entries(c).map(([k, v]) => '- ' + (fields[k as keyof typeof fields]?.[0] || k) + ' = ' + v),
+    ...Object.entries(c)
+      .filter(([k]) => !['generated', 'generationReview'].includes(k))
+      .map(([k, v]) => '- ' + (fields[k as keyof typeof fields]?.[0] || k) + ' = ' + note(String(v))),
   ].join('\n')
 }

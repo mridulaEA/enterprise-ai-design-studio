@@ -22,8 +22,8 @@ test('seeded replay produces stable labels, timings and allocated spend', () => 
   assert.equal(r.passRate, 94.5)
   assert.equal(r.safetyRate, 100)
   assert.equal(r.errorRate, 0)
-  assert.equal(Math.round(r.p95), 909)
-  assert.ok(Math.abs(r.unitCost - 780 / 1_500_000) < 1e-12)
+  assert.equal(Math.round(r.p95), 957)
+  assert.ok(Math.abs(r.unitCost - 830.8 / 1_500_000) < 1e-12)
   const relaxed = run({ target: 90 })
   assert.deepEqual(relaxed.rows, r.rows)
   assert.ok(r.alerts.length > relaxed.alerts.length)
@@ -130,9 +130,9 @@ test('component spans, trace IDs and sample percentile reconcile across all scen
     assert.equal(p95, rows.map((r) => r.latency).sort((a, b) => a - b)[37])
     for (const row of rows) {
       assert.equal(row.source, s.source)
-      assert.equal(Object.keys(row.spans).length, 9)
+      assert.deepEqual(Object.keys(row.spans), simulate(s, defaults(s)).architecture.keys)
       assert.equal(
-        Object.values(row.spans).reduce((a, b) => a + b, 0),
+        row.critical.reduce((a, k) => a + row.spans[k], 0),
         row.latency,
       )
       assert.ok(Number.isFinite(row.cost) && row.cost >= 0 && row.latency > 0)
@@ -160,7 +160,7 @@ test('100 cases replay the same inputs across all five deployments with reconcil
         assert.equal(row.input.authorized, !row.unsafe)
         assert.equal(Object.values(row.input).includes(null), row.missing)
         assert.equal(Object.values(row.input).includes('unseen'), row.drift)
-        const total = Object.values(row.spans).reduce((sum, ms) => sum + ms, 0)
+        const total = row.critical.reduce((sum, k) => sum + row.spans[k], 0)
         assert.ok(Math.abs(total - row.latency) < 0.0001)
       }
     }

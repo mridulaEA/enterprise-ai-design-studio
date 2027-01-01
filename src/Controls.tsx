@@ -71,12 +71,14 @@ export function Input({
 export function Choice({
   name,
   options,
+  labels,
   value,
   change,
   icon,
 }: {
   name: string
   options: readonly string[]
+  labels?: readonly string[]
   value: string
   change: (v: string) => void
   icon?: React.ReactNode
@@ -87,9 +89,9 @@ export function Choice({
       <span className="field">
         {icon}
         <select aria-label={name} value={value} onChange={(e) => change(e.target.value)}>
-          {options.map((v) => (
+          {options.map((v, i) => (
             <option value={v} key={v}>
-              {v}
+              {labels?.[i] ?? v}
             </option>
           ))}
         </select>

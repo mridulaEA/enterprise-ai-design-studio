@@ -20,8 +20,8 @@ test('knowledge baseline reconciles peak demand and a 30-day bill', () => {
   assert.equal(result.parts.model.limit, 1_200_000)
   assert.equal(result.util, 60)
   assert.equal(result.parts.model.cost, 388.8)
-  assert.equal(result.cost, 780)
-  near(result.latency, 914.6317909636147)
+  assert.equal(result.cost, 830.8)
+  near(result.latency, 962.8253915551322)
 })
 
 test('a spike changes peak demand, while sustained growth increases model spend', () => {
@@ -51,8 +51,8 @@ test('outages spare cached answers, standby restores the backend at a premium', 
   assert.equal(run({ failure, cache: 100 }).error, 0)
   const recovered = run({ failure, failover: true })
   assert.ok(recovered.healthy)
-  near(recovered.latency, run().latency + 100)
-  near(recovered.cost, run().cost + 95)
+  near(recovered.latency, run().latency + 100 + recovered.parts.router.ms)
+  near(recovered.cost, run().cost + 95 + recovered.parts.router.cost)
 })
 
 test('slow reads become the bottleneck until replicas are added', () => {
@@ -94,8 +94,8 @@ test('budget, latency and guardrails each gate health even with spare capacity',
   assert.equal(atCapacity.util, 100)
   assert.equal(atCapacity.error, 0)
   assert.equal(atCapacity.healthy, false)
-  assert.equal(run({ budget: 780 }).healthy, true)
-  assert.equal(run({ budget: 779 }).healthy, false)
+  assert.equal(run({ budget: 839 }).healthy, true)
+  assert.equal(run({ budget: 838 }).healthy, false)
   assert.equal(run({ latency: 900 }).healthy, false)
   const bypass = run({ guardrails: false })
   assert.equal(bypass.parts.guard.cost, 0)
@@ -165,7 +165,7 @@ test('every catalog entry reconciles component totals across failures and extrem
       ]) {
         const r = simulate(s, { ...settings, failure })
         const parts = Object.values(r.parts)
-        assert.equal(parts.length, 9)
+        assert.deepEqual(Object.keys(r.parts), r.architecture.keys)
         assert.ok(r.error >= 0 && r.error <= 100, s.id)
         assert.ok([r.cost, r.latency, r.rps, r.util].every(Number.isFinite), s.id)
         near(
@@ -174,7 +174,7 @@ test('every catalog entry reconciles component totals across failures and extrem
         )
         near(
           r.latency,
-          parts.reduce((sum, p) => sum + p.ms, 0),
+          r.critical.reduce((sum, id) => sum + r.parts[id].ms, 0),
         )
         assert.equal(r.util, Math.max(...parts.map((p) => p.util)))
         assert.equal(r.util, r.parts[r.bottleneck].util)
