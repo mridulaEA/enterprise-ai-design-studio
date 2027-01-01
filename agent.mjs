@@ -378,7 +378,7 @@ export async function handleAgent(req, res) {
       'X-Content-Type-Options': 'nosniff',
     })
   }
-  const run = beginRun(evaluate ? 'evaluate' : 'design', emit)
+  const run = beginRun(evaluate ? 'evaluate' : 'design', emit, stop.signal)
   try {
     const result = evaluate
       ? score(input, await completion(config, evaluator, input, 600, signal, run, 'routing'))

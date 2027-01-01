@@ -61,6 +61,14 @@ Service costs and the optional $95 standby fee use synthetic factors of 1.00 for
 
 Only components in the active graph contribute charges. A local plan can change shape when workload, latency, budget, deployment or failover settings change. For example, a tighter cost target can add a usage ledger. Inspect both graphs before attributing a cost difference to a single rate.
 
+### Audit a FinOps export
+
+The **Export CSV** action in FinOps writes one row per deployment for a 30-day period. The `workshop-usd-v1` rate card identifies synthetic USD assumptions from the [model rates and provider factors](../src/engine.ts) and [specialist rates](../src/architecture.ts). It has no supplier, region or effective market date. Keep the CSV with its design and application revision. Change the rate card identifier when those assumptions change.
+
+- Token models provide separate input and output USD rates per million tokens. ML rows provide USD per million predictions. A blank rate is inapplicable. A zero rate is a numeric assumption.
+- `driver_node` identifies the specialist column to check. Multiply `monthly_units` by `driver_usd_per_million_units`, divide by one million, add `driver_fixed_usd_30d` and round to cents. Both rates already include the deployment factor. The result is already part of `monthly_usd`.
+- `driver_units_source` distinguishes a local plan, a generated plan and a manual override. A quote keeps a manual quantity only if its driver remains the same. For example, a ledger posting quantity cannot specify the number of transformation passes when the destination plan drops the ledger.
+
 ### Specialist services
 
 The [operations table](../src/architecture.ts) assigns each specialist a fixed price per replica, a variable price per million work units, a unit capacity per second and a base delay. Its monthly bill is the provider factor times **(fixed price × R + variable price × V × eligible fraction × work units per request)**. The applicable traffic share is all requests for shared services and uncached requests for backend services.

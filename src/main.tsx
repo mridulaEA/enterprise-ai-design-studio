@@ -196,7 +196,7 @@ function App() {
   const [remove, askRemove] = useState('')
   const c = d.config
   const r = simulate(s, c)
-  const tasks = goals(s, c, r)
+  const tasks = goals(s, c, r, d.achieved)
   const count = controls.filter((_, i) => d.checks[i]?.trim()).length
   const map = details(s, c)
   const partKeys = r.architecture.keys

@@ -525,3 +525,97 @@ test('collector failures preserve the result and never follow redirects', async 
   }
   assert.equal(attempt, 2)
 })
+
+test('a transient collector response retries the same spans once without repeating model work', async (t) => {
+  const payloads: string[] = []
+  let status = 503
+  let repeat = false
+  const collector = await listen(t, async (req, res) => {
+    let data = ''
+    for await (const chunk of req) data += chunk
+    payloads.push(data)
+    if (payloads.length === 1 || repeat) {
+      if (status !== 503) res.setHeader('Retry-After', '0')
+      res.writeHead(status).end()
+    } else res.end('{}')
+  })
+  process.env.FORMA_OTLP_TRACES_URL = collector + '/v1/traces'
+  t.after(() => {
+    delete process.env.FORMA_OTLP_TRACES_URL
+  })
+  const { post, calls } = await fixture(t)
+  for (const [code, persistent] of [
+    [429, false],
+    [502, false],
+    [503, false],
+    [504, false],
+    [429, true],
+  ] as const) {
+    status = code
+    repeat = persistent
+    payloads.length = 0
+    const before = calls.length
+    const response = await post(input, { Accept: 'application/x-ndjson' })
+    const final = JSON.parse((await response.text()).trim().split('\n').at(-1)!)
+    assert.equal(final.receipt.delivery, repeat ? 'failed' : 'accepted')
+    assert.deepEqual(final.result.scenario, draft)
+    assert.equal(calls.length - before, 3)
+    assert.equal(payloads.length, 2)
+    assert.equal(payloads[1], payloads[0])
+    assert.equal(
+      JSON.parse(payloads[0]).resourceSpans[0].scopeSpans[0].spans[0].traceId,
+      final.receipt.traceId,
+    )
+  }
+})
+
+test('collector retry respects the deadline, permanent errors and caller cancellation', async (t) => {
+  const { beginRun } = await import(new URL('../telemetry.mjs', import.meta.url).href)
+  const stop = new AbortController()
+  const replies: [number, string][] = [
+    [400, '0'],
+    [401, '0'],
+    [500, '0'],
+    [429, '2'],
+    [503, new Date(Date.now() + 60_000).toUTCString()],
+    [502, '1'],
+  ]
+  let attempts = 0
+  const collector = await listen(t, (_, res) => {
+    const [code, delay] = replies[attempts++] ?? [200, '0']
+    res.writeHead(code, { 'Retry-After': delay }).end()
+    if (attempts === replies.length) setTimeout(() => stop.abort(), 25)
+  })
+  process.env.FORMA_OTLP_TRACES_URL = collector + '/v1/traces'
+  t.after(() => {
+    delete process.env.FORMA_OTLP_TRACES_URL
+  })
+  for (let i = 0; i < replies.length; i++) {
+    const run = beginRun('design', () => {}, stop.signal)
+    assert.equal((await run.finish(true)).delivery, 'failed')
+    assert.equal(attempts, i + 1)
+  }
+  const canceled = beginRun('design', () => {}, stop.signal)
+  assert.equal((await canceled.finish(true)).delivery, 'failed')
+  assert.equal(attempts, replies.length)
+})
+
+test('a lost collector response or in-flight cancellation never replays spans', async (t) => {
+  const { beginRun } = await import(new URL('../telemetry.mjs', import.meta.url).href)
+  const stop = new AbortController()
+  let attempts = 0
+  const collector = await listen(t, (_, res) => {
+    if (++attempts === 1) return res.destroy()
+    stop.abort()
+    res.end('{}')
+  })
+  process.env.FORMA_OTLP_TRACES_URL = collector + '/v1/traces'
+  t.after(() => {
+    delete process.env.FORMA_OTLP_TRACES_URL
+  })
+  for (const expected of [1, 2]) {
+    const run = beginRun('design', () => {}, stop.signal)
+    assert.equal((await run.finish(true)).delivery, 'failed')
+    assert.equal(attempts, expected)
+  }
+})

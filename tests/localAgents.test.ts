@@ -27,7 +27,14 @@ test('the catalog compiles to distinct, connected execution graphs without count
     const edges = b.nodes.flatMap((n) => n.after.map((parent) => parent + '>' + n.id)).sort()
     signatures.add(edges.join(','))
     assert.deepEqual(b, checked(s, { load: 7, failure: 'Traffic spike' }))
-    checked(s, { users: 150000, requests: 120, latency: 100, provider: 'Hybrid', cache: 70, failover: true })
+    checked(s, {
+      users: 150000,
+      requests: 120,
+      latency: 100,
+      provider: 'Hybrid',
+      cache: 70,
+      failover: true,
+    })
   }
   assert.equal(signatures.size, scenarios.length)
 })
@@ -85,4 +92,19 @@ test('load design, standby routing and latency budgets change explicit planning 
   assert.ok(high.nodes.some((n) => n.id === 'queue'))
   assert.equal(high.monitoring.node, 'router')
   assert.notEqual(high.monitoring.thresholdMs, low.monitoring.thresholdMs)
+})
+
+test('publication is not a public access grant and compact retrieval paths stay connected', () => {
+  const chart = scenarios.find((s) => s.id === 'accessible-diagrams')!
+  assert.ok(checked(chart).nodes.some((node) => node.id === 'identity'))
+  const closure = scenarios.find((s) => s.id === 'erasure-proof')!
+  const plan = checked(closure, {
+    users: 150000,
+    requests: 120,
+    latency: 100,
+    provider: 'Hybrid',
+    cache: 70,
+    failover: true,
+  })
+  assert.deepEqual(plan.nodes.find((node) => node.id === 'embed')?.after, ['graph'])
 })

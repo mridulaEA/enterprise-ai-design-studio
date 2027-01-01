@@ -113,7 +113,7 @@ export const luck = (target: number, cases: number) => (target >= 99.9 ? 0 : Mat
 export type Verdict = 'pass' | 'unproven' | 'close' | 'fail'
 export interface EvalResult extends Quality { cases: number; passed: number; score: number; low: number; high: number; verdict: Verdict; need: number }
 export interface EvalRun { results: EvalResult[]; gate: 'open' | 'held' | 'blind'; seed: number; scale: number; cases: number; costEach: number; cost: number; failing: number }
-export const VERDICTS: Record<Verdict, string> = { pass: 'Passes', unproven: 'Good enough, not yet proven', close: 'Too close to call', fail: 'Falls short' }
+export const VERDICTS: Record<Verdict, string> = { pass: 'Passes', unproven: 'Needs more evidence', close: 'Too close to call', fail: 'Falls short' }
 
 export function runEvals(s: Scenario, p: Pattern, a: Assessment, { seed = 11, scale = 1 }: { seed?: number; scale?: number } = {}): EvalRun {
   const rand = new Random(seed * 7919 + 13)
@@ -136,7 +136,8 @@ export function runEvals(s: Scenario, p: Pattern, a: Assessment, { seed = 11, sc
   const judge = 0.0012
   const cost = results.reduce((sum, r) => sum + r.cases * (answer + (r.goal.by === 'model' ? judge : 0)), 0)
   const cases = results.reduce((n, r) => n + r.cases, 0)
-  const failing = results.filter((r) => r.verdict === 'fail' || r.verdict === 'close').length
+  // Only scores that meet the target and interval check count toward release.
+  const failing = results.filter((r) => r.verdict !== 'pass').length
   return { results, gate: blind ? 'blind' : failing ? 'held' : 'open', seed, scale, cases, costEach: cases ? cost / cases : 0, cost, failing }
 }
 /** Patterns whose results are single answers or actions, where one wrong result is a mistake someone feels. */

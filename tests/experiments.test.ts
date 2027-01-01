@@ -141,9 +141,9 @@ test('component spans, trace IDs and sample percentile reconcile across all scen
   }
 })
 
-test('100 cases replay the same inputs across all five deployments with reconciled spans', () => {
+test('all catalog cases replay the same inputs across all five deployments with reconciled spans', () => {
   const deployments = ['Cloud agnostic', 'Hybrid', 'AWS', 'Azure', 'GCP'] as const
-  assert.equal(scenarios.length, 100)
+  assert.equal(scenarios.length, 112)
   for (const scenario of scenarios) {
     const settings = { ...initialLab, size: 10, unsafe: 10, missing: 10, drift: 10 }
     const base = defaults(scenario)

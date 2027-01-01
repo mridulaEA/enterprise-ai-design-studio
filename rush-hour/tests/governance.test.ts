@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { review } from '../src/engine/board.ts'
+import { runEvals } from '../src/engine/evals.ts'
 import { attack, CONTROL_LIST, controls, held, materials, readiness, riskTier } from '../src/engine/governance.ts'
 import { assess } from '../src/engine/model.ts'
 import { scenarios } from '../src/library/scenarios.ts'
@@ -31,9 +33,15 @@ describe('safeguards', () => {
 })
 describe('the review board', () => {
   it('sends a bare design back, and every no comes with a way to change it', () => { const e = evidence('bank-dispute', plain('bank-dispute')); expect(e.board.decision).toBe('sent back'); expect(e.board.members).toHaveLength(9); for (const m of e.board.members.filter((x) => x.vote === 'no')) expect(m.points.some((p) => p.blocks && p.fix), m.role).toBe(true) })
-  it('can be won over', () => {
+  it('can be won over when the sample supports every score', () => {
     const d = plain('bank-dispute', 'aws', { spare: true, breaker: true, idempotent: true, regional: true, quotaStep: 1, capStep: 1, promptCache: 0.9, tuning: 7 })
-    expect(evidence('bank-dispute', d, new Set(CONTROL_LIST.map((c) => c.id))).board.decision).not.toBe('sent back')
+    const e = evidence('bank-dispute', d, new Set(CONTROL_LIST.map(c => c.id)))
+    // A perfect score on 200 cases still leaves the Wilson bound too low.
+    expect(e.evals.results.some(r => r.score === 100 && r.verdict === 'unproven')).toBe(true)
+    expect(e.board.decision).toBe('sent back')
+    const evals = runEvals(e.a.scenario, e.a.pattern, e.a, { scale: 4 })
+    expect(evals.gate).toBe('open')
+    expect(review({ ...e, evals }).decision).not.toBe('sent back')
   })
   it('scores between nothing and a hundred', () => { for (const id of ['bank-dispute', 'corp-invoices', 'power-grid', 'ev-release']) { const g = evidence(id, plain(id)).grades; expect(g.total).toBeGreaterThanOrEqual(0); expect(g.total).toBeLessThanOrEqual(100); expect(g.list).toHaveLength(5) } })
 })

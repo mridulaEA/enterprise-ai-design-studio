@@ -77,7 +77,7 @@ function points(role: Role, e: Evidence): Point[] {
       out.push(a.modelShare > 0.6 && k.tier !== 'small' && k.smallShare === 0 ? minus(2, `Models are ${pct(a.modelShare)} of the bill, and every request uses a large one.`, 'cost', 'Send the easy half to a small model.') : k.promptCache >= 0.9 || k.smallShare > 0 ? plus(1, 'The easy savings have been taken.', 'cost') : undefined)
       break
     case 'product':
-      out.push(evals.gate === 'open' ? plus(4, 'It passes every test.', 'evals') : evals.gate === 'blind' ? minus(4, 'There are no tests, so nobody knows how good it is.', 'evals', 'Put the release tests back.', true) : minus(4, `${evals.failing} of ${evals.results.length} tests fall short. The worst is “${[...evals.results].sort((x, y) => x.score - x.goal.target - (y.score - y.goal.target))[0]!.goal.what}”.`, 'evals', 'Read the failures and fix the causes.', true))
+      out.push(evals.gate === 'open' ? plus(4, 'It passes every test.', 'evals') : evals.gate === 'blind' ? minus(4, 'There are no tests, so nobody knows how good it is.', 'evals', 'Put the release tests back.', true) : minus(4, `${evals.failing} of ${evals.results.length} tests need improvement or more evidence. Start with “${evals.results.filter(r => r.verdict !== 'pass').sort((x, y) => x.score - x.goal.target - (y.score - y.goal.target))[0]!.goal.what}”.`, 'evals', 'Check missed targets and increase the sample for uncertain scores.', true))
       out.push(run.p95 <= s.slo.p95 * 0.7 ? plus(1, `It is quicker than promised: ${near(run.p95, s.slo.p95)} against ${secs(s.slo.p95)}.`, 'run') : run.p95 > s.slo.p95 ? minus(2, `It is too slow: ${near(run.p95, s.slo.p95)} against a goal of ${secs(s.slo.p95)}.`, 'run', 'Ask for shorter answers, or a faster model.') : undefined)
       out.push(wrong && (wrong.through / Math.max(1, a.requests) < 0.01 ? plus(1, `About ${fmt(Math.round(wrong.through))} wrong results a month would get past everyone.`, 'evals') : minus(1, `About ${fmt(Math.round(wrong.through))} wrong results a month would get past everyone.`, 'evals', 'Raise the scores, or review more.')))
       out.push(ctrl('human') && (good('human') ? plus(1, 'People can always reach a person.', 'govern') : minus(2, 'There is no way to reach a person.', 'govern', 'Add one.')))
@@ -140,14 +140,14 @@ export function grades(e: Evidence): { list: Grade[]; total: number } {
   const { a, run, evals, controls, attacks, case: c } = e
   const s = a.scenario
   const holds = meets(run, s) ? 70 + Math.min(30, Math.max(0, (a.breaksAt / Math.max(0.01, a.design.load) - 1) * 15)) : Math.max(0, Math.min(60, run.okRate * 60 - Math.max(0, run.p95 / s.slo.p95 - 1) * 20))
-  const passing = evals.gate === 'blind' ? 0 : (evals.results.filter((r) => r.verdict === 'pass' || r.verdict === 'unproven').length / Math.max(1, evals.results.length)) * 100
+  const passing = evals.gate === 'blind' ? 0 : (evals.results.filter((r) => r.verdict === 'pass').length / Math.max(1, evals.results.length)) * 100
   const safe = readiness(controls) * 60 + (attacks.reduce((n, x) => n + (x.outcome === 'stopped' ? 1 : x.outcome === 'slowed' ? 0.55 : 0), 0) / Math.max(1, attacks.length)) * 40
   const k = a.design.knobs
   const ready = [controls.find((x) => x.id === 'record')?.state === 'in', k.retries <= 2 && k.clientRetries === 0, k.breaker || !a.parts.has('system'), k.spare || k.routes > 1, run.duplicates === 0].filter(Boolean).length * 20
   const pays = c.payback ? Math.max(40, Math.min(100, 112 - c.payback * 2)) : Math.max(0, 35 + Math.min(0, (c.total / Math.max(1, c.build)) * 20))
   const list: Grade[] = [
     { id: 'holds', name: 'Does it hold up?', score: holds, says: meets(run, s) ? `Yes, with room for ${a.breaksAt / a.design.load > 90 ? 'far more' : `${(a.breaksAt / Math.max(0.01, a.design.load)).toFixed(1)}×`} load` : 'Not at this load', tab: 'run' },
-    { id: 'good', name: 'Is it good enough?', score: passing, says: evals.gate === 'blind' ? 'Nobody knows' : evals.gate === 'open' ? 'It passes every test' : `${evals.failing} of ${evals.results.length} tests fall short`, tab: 'evals' },
+    { id: 'good', name: 'Is it good enough?', score: passing, says: evals.gate === 'blind' ? 'Nobody knows' : evals.gate === 'open' ? 'It passes every test' : `${evals.failing} of ${evals.results.length} tests still need work`, tab: 'evals' },
     { id: 'safe', name: 'Is it safe?', score: safe, says: `${controls.filter((x) => x.state === 'in').length} of ${controls.length} safeguards in place`, tab: 'govern' },
     { id: 'ready', name: 'Can you run it?', score: ready, says: run.duplicates ? `${run.duplicates} actions happened twice` : k.breaker || k.spare ? 'It copes when something fails' : 'One failure would hurt', tab: 'fix' },
     { id: 'pays', name: 'Is it worth it?', score: pays, says: c.payback ? `Pays back in ${c.payback} months` : 'Not on these numbers', tab: 'case' },

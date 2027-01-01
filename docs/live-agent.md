@@ -94,7 +94,7 @@ Graphs contain 7–18 unique components in dependency order, starting with the c
 | Status                       | Meaning                                                                                                                                                     |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 400, 403, 405, 408, 413, 415 | Invalid input, origin, method, upload time, size or content type. The upload limit is 16 KiB and eight seconds.                                             |
-| 429                          | Each process admits at most two active designs and twelve starts per rolling minute. Retry after one minute. Enforce limits across replicas at the gateway. |
+| 429                          | Each caller can have two active requests and twelve starts per rolling minute. Each process allows eight active requests and 48 starts per rolling minute across callers. Retry after one minute. |
 | 502, 503, 504                | Invalid or failed provider response, disabled service or shared timeout. Each provider response is capped at 64 KiB. Errors omit upstream content.          |
 
 The adapter writes no prompt or response logs. A failed or canceled request may still incur provider charges. Monitor counts, response codes, duration and spend without recording payloads.
@@ -131,7 +131,11 @@ Both POST endpoints honor `Accept: application/x-ndjson`. The server emits one J
 
 Unknown token counts or prices leave the corresponding totals unknown. A gateway may supply numeric `usage.cost_usd` as a separate per-request amount. A recognized zero is displayed as zero. Neither number confirms a final invoice. Use [billing reconciliation](billing-reconciliation.md) with a trace-linked export. Check the actual model version, region, unit, price effective date, credits, ancillary tools and taxes before adopting any rate.
 
-The adapter sends a W3C `traceparent` to the model gateway and exports one root span per run and one client span per attempted stage. Export includes timing, status, available usage and cost, and aggregate evaluation counters. It excludes model names, tenant data, input fields, decisions, responses, tokens used for authentication and errors. Export can add up to two seconds after execution. A collector rejection, partial response or timeout leaves results intact and is shown on the receipt. There is no retry queue. Collector acceptance cannot establish retention or indexing. Configure the gateway independently to suppress payload capture and check access and retention with the telemetry owner.
+The adapter sends a W3C `traceparent` to the model gateway and exports one root span per run and one client span per attempted stage. Export includes timing, status, available usage and cost, and aggregate evaluation counters. It excludes model names, tenant data, input fields, decisions, responses, tokens used for authentication and errors.
+
+Both trace delivery attempts and any wait share a **two-second budget** after execution. Only HTTP 429, 502, 503 or 504 can trigger a single retry of the same spans. The adapter respects `Retry-After` in seconds or as an HTTP date, skips a retry that would exceed the budget and otherwise waits 100–199 ms when no valid delay is supplied. Cancellation stops the wait or in-flight export. The retry never repeats model calls. Redirects, other HTTP errors, ambiguous transport failures and partial acceptance receive no retry. There is no background queue.
+
+A collector rejection, partial response or timeout leaves the result intact and is shown on the receipt. Collector acceptance cannot establish retention or indexing. Configure the gateway independently to suppress payload capture and check access and retention with the telemetry owner.
 
 ## Verify an approved deployment
 

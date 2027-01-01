@@ -104,6 +104,18 @@ const schemas: Record<string, Schema> = {
   'build-change': ['drawing_state', 'draft|approved|superseded', 'scope_delta_usd', -4000, 36000],
   'hotel-recovery': ['room_state', 'vacant|cleaning|held', 'hold_minutes', 1, 25],
   'research-rights': ['purpose', 'audit|validation|reporting', 'retention_days', 30, 730],
+  'pension-ledger': ['entry_kind', 'regular|correction|reversal', 'variance_cents_abs', 0, 4],
+  'carbon-region': ['job_class', 'index|report|embedding', 'grid_age_min', 0, 45],
+  'museum-rights': ['title_state', 'verified|disputed|incomplete', 'transfer_count', 1, 15],
+  'hold-review': ['scope', 'active|conflict|narrowed', 'notice_count', 1, 7],
+  'erasure-proof': ['destination', 'index|replica|archive', 'pending_receipts', 0, 5],
+  'relief-depot': ['supply', 'water|blankets|lighting', 'snapshot_age_min', 0, 30],
+  'wafer-yield': ['chamber', 'etch|coat|clean', 'yield_drop_bps', 0, 450],
+  streetlights: ['fixture', 'road|path|square', 'silent_hours', 0, 18],
+  'accessible-diagrams': ['chart', 'bar|line|scatter', 'unreadable_labels', 0, 3],
+  'marine-handover': ['device', 'recorder|camera|bridge', 'offset_seconds_abs', 0, 150],
+  'grant-feedback': ['criterion', 'scope|methods|impact', 'score_spread', 0, 5],
+  'recall-notice': ['lot_check', 'matched|mismatch|verified', 'affected_lots', 1, 24],
   newsroom: ['edition', 'print|online|mobile', 'linked_copies', 1, 20],
 }
 

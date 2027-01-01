@@ -1,6 +1,6 @@
 # Forma · Enterprise AI Design Studio
 
-Explore an AI architecture, change its workload and investigate why a simulated request failed. Forma includes [100 distinct dependency graphs across 30 industries and domains](docs/architectures.md), with a filter for all **50 reference topics**. Use **Design agents** to revise the selected case or **New design** to start from a fresh requirement.
+Explore an AI architecture, change its workload and investigate why a simulated request failed. Forma includes [112 distinct dependency graphs across 38 industries and domains](docs/architectures.md), with a filter for all **50 reference topics**. Use **Design agents** to revise the selected case or **New design** to start from a fresh requirement.
 
 ![Forma design studio showing the architecture, interactive workload and monthly estimate](docs/studio.png)
 
@@ -27,7 +27,13 @@ Open [the design studio](http://localhost:3000/). The process listens on port 30
 3. In the repository's **Settings → Pages**, choose **Deploy from a branch**, **gh-pages** and **/ (root)**. Select **Save**. Check the repository's visibility separately. Hosting a public Pages site from a private repository requires a plan that supports it.
 4. Once GitHub reports a successful deployment, open **Visit site**. Reload the Simulation lab on a saved URL and check that **New design** shows **Browser only**. The local test runs without publishing or changing repository settings.
 
-The public build uses relative paths and hash routes. It runs the local planner, all 100 cases, simulations, exports and comparisons in the browser. It omits the live agent control and sends no design requests. Use synthetic examples only. Rush Hour is served from `rush-hour/` on the same branch, and both studios link to each other in the top navigation bar.
+The public build uses relative paths and hash routes. It runs the local planner, all 112 cases, simulations, exports and comparisons in the browser. It omits the live agent control and sends no design requests. Use synthetic examples only. Rush Hour is served from `rush-hour/` on the same branch, and both studios link to each other in the top navigation bar.
+
+## Replay a component outage
+
+Choose **Scenarios → Catalog → Incident workshops** for twelve guided cases. Select **Simulate → Observability → Run outage**. The comparison holds the seed, traffic and controls fixed. Select the first affected request, inspect the skipped dependencies and restore the component. The [workshop guide](docs/field-exercises.md) lists the review rule, cost driver and recovery evidence for each case.
+
+The [engineering review](docs/engineering-review.md) explains the open-source comparison and remaining limits. The catalog, simulations and outage comparisons work in the static build.
 
 ## Try a workshop
 
@@ -62,7 +68,7 @@ Each case has a dependency graph, sample data, review rule, cost driver and moni
 
 | Area                 | Details                                                                                                                                                                                                                                                                                                    |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Catalog              | [50 reference topics and 50 extensions](docs/coverage.md) · [adoption checks for the reference topics](docs/adoption-checks.csv)                                                                                                                                                                           |
+| Catalog              | [50 reference topics and 62 extensions](docs/coverage.md) · [adoption checks for the reference topics](docs/adoption-checks.csv)                                                                                                                                                                           |
 | Integration evidence | [Portfolio review and engineering checks](docs/integration-evidence.md) · [Live workflow](docs/live-agent.md) · [Billing reconciliation](docs/billing-reconciliation.md)                                                                                                                                   |
 | Design choices       | [Uploaded prototype and prior project patterns](docs/studio-review.md) · [Tools that complement the studio](docs/landscape.md)                                                                                                                                                                             |
 | Calculations         | [Capacity and cost equations](docs/model.md) · [Synthetic records, evals and traces](docs/experiments.md)                                                                                                                                                                                                  |
