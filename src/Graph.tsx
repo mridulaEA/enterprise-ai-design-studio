@@ -1,6 +1,30 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo, useId, useLayoutEffect } from 'react'
 import {
   Activity,
+  ArrowDownToLine,
+  Layers,
+  RadioTower,
+  ListFilter,
+  EyeOff,
+  Network,
+  ListOrdered,
+  BadgeCheck,
+  BookCheck,
+  Archive,
+  Send,
+  Bell,
+  GitBranch,
+  Search,
+  FileScan,
+  AudioLines,
+  GitMerge,
+  Box,
+  Scale,
+  ChartNoAxesCombined,
+  Calculator,
+  Factory,
+  Wrench,
+  type LucideIcon,
   BrainCircuit,
   Database,
   Frame,
@@ -15,11 +39,13 @@ import {
   Waypoints,
   Workflow,
 } from 'lucide-react'
-import { details, fmt, usd, partKeys, type Result } from './design'
+import { details, fmt, usd, type Result } from './design'
+import { card, layout } from './layout'
+import './graph.css'
 import type { Config, Part } from './engine'
 import type { Scenario } from './catalog'
 
-export const icons = {
+export const icons: Record<string, LucideIcon> = {
   client: Users,
   gateway: Waypoints,
   identity: KeyRound,
@@ -29,8 +55,39 @@ export const icons = {
   cache: Layers3,
   data: Database,
   monitor: Activity,
+  ingest: ArrowDownToLine,
+  queue: Layers,
+  stream: RadioTower,
+  transform: ListFilter,
+  redact: EyeOff,
+  embed: Network,
+  rerank: ListOrdered,
+  feature: Layers3,
+  rules: Scale,
+  tool: Wrench,
+  approval: BadgeCheck,
+  audit: BookCheck,
+  delivery: Send,
+  archive: Archive,
+  training: BrainCircuit,
+  registry: Archive,
+  evaluate: BadgeCheck,
+  router: GitBranch,
+  index: ListFilter,
+  ocr: FileScan,
+  transcribe: AudioLines,
+  reconcile: GitMerge,
+  batch: Layers,
+  notify: Bell,
+  vector: Box,
+  graph: Network,
+  search: Search,
+  ledger: Calculator,
+  twin: Factory,
+  enrich: Layers3,
+  forecast: ChartNoAxesCombined,
 }
-export const colors = {
+export const colors: Record<string, string> = {
   client: '#80a7f8',
   gateway: '#52baff',
   identity: '#f6b760',
@@ -41,48 +98,20 @@ export const colors = {
   data: '#71a4ff',
   monitor: '#f39bc9',
 }
-const wide: Record<Part, [number, number]> = {
-  client: [120, 234],
-  gateway: [373, 234],
-  identity: [373, 74],
-  cache: [373, 394],
-  app: [626, 234],
-  guard: [626, 74],
-  data: [626, 394],
-  model: [879, 234],
-  monitor: [879, 394],
+// Reserve the full label in the tooltip and constrain only the rendered line.
+function caption(value: string, width: number, size: number) {
+  const narrow = /[ilI1|.:,!' ]/
+  const weight = (ch: string) =>
+    narrow.test(ch) ? 0.33 : /[WM@%]/.test(ch) ? 0.94 : /[A-Z]/.test(ch) ? 0.72 : 0.59
+  const limit = width / size
+  let length = 0
+  for (let i = 0; i < value.length; i++) {
+    length += weight(value[i])
+    if (length > limit) return value.slice(0, Math.max(1, i - 1)).trimEnd() + '…'
+  }
+  return value
 }
-const wideEdges: [Part, Part, string][] = [
-  ['client', 'gateway', 'M221 234H272'],
-  ['gateway', 'app', 'M474 234H525'],
-  ['app', 'model', 'M727 234H778'],
-  ['gateway', 'identity', 'M373 193V115'],
-  ['gateway', 'cache', 'M373 275V353'],
-  ['app', 'guard', 'M626 193V115'],
-  ['app', 'data', 'M626 275V353'],
-  ['app', 'monitor', 'M685 275V300Q685 314 699 314H865Q879 314 879 328V353'],
-]
-const portrait: typeof wide = {
-  client: [117, 57],
-  gateway: [117, 180],
-  identity: [361, 180],
-  cache: [361, 57],
-  app: [117, 303],
-  guard: [361, 303],
-  model: [117, 426],
-  data: [361, 426],
-  monitor: [239, 549],
-}
-const portraitEdges: typeof wideEdges = [
-  ['client', 'gateway', 'M117 98V139'],
-  ['gateway', 'app', 'M117 221V262'],
-  ['app', 'model', 'M117 344V385'],
-  ['gateway', 'identity', 'M218 180H260'],
-  ['gateway', 'cache', 'M183 139V129Q183 119 193 119H351Q361 119 361 109V98'],
-  ['app', 'guard', 'M218 303H260'],
-  ['app', 'data', 'M188 344V346Q188 352 196 352H355Q361 352 361 360V385'],
-  ['app', 'monitor', 'M66 344V357Q66 371 80 371H225Q239 371 239 385V508'],
-]
+
 type GraphProps = {
   s: Scenario
   c: Config
@@ -93,19 +122,44 @@ type GraphProps = {
   print?: boolean
 }
 export function Graph({ s, c, r, open, running, focus, print }: GraphProps) {
-  const query = '(max-width:600px)'
-  const [compact, arrange] = useState(() => !print && matchMedia(query).matches)
-  const positions = compact ? portrait : wide,
-    edges = compact ? portraitEdges : wideEdges
-  useEffect(() => {
-    const list = matchMedia(query)
-    const respond = () => {
-      arrange(!print && list.matches)
-      fit()
+  const box = useRef<HTMLDivElement>(null)
+  const prefix = 'link-' + useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  const [aspect, resize] = useState(2.2)
+  const [rowHeight, resizeRow] = useState(90)
+  const { nodes, edges: links } = r.architecture
+  const signature = JSON.stringify([nodes.map((n) => n.id), links])
+  const { width, height, positions, edges } = useMemo(
+    () =>
+      layout(
+        nodes.map((n) => n.id),
+        links,
+        aspect,
+      ),
+    [signature, aspect],
+  )
+  const compact = aspect < 1.05
+  useLayoutEffect(() => {
+    if (print || !box.current) return
+    const el = box.current
+    const measure = () => {
+      if (!el.clientWidth || !el.clientHeight) return
+      // Base the two-column breakpoint on width only. Using the tall phone
+      // layout's height here would trap a tablet in portrait after rotation.
+      if (el.clientWidth < 505) {
+        resize(0.7)
+        resizeRow(Math.round(Math.min(120, Math.max(74, el.clientWidth * 0.255))))
+      } else {
+        resize(Math.max(1.1, Math.round((100 * el.clientWidth) / el.clientHeight) / 100))
+      }
     }
-    list.addEventListener('change', respond)
-    return () => list.removeEventListener('change', respond)
-  }, [])
+    const observer = new ResizeObserver(measure)
+    measure()
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [print])
+  useEffect(() => {
+    fit()
+  }, [signature, aspect])
   const [zoom, setZoom] = useState(1)
   const [prices, togglePrices] = useState(false)
   const [full, setFull] = useState(false)
@@ -124,7 +178,7 @@ export function Graph({ s, c, r, open, running, focus, print }: GraphProps) {
     return () => window.removeEventListener('keydown', close)
   }, [])
   const changeZoom = (z: number) => {
-    setZoom(Math.max(0.6, Math.min(2.4, z)))
+    setZoom(Math.max(0.6, Math.min(3.6, Math.round(z * 10) / 10)))
     if (z <= 1) setPan([0, 0])
   }
   const bypass = (k: Part) =>
@@ -132,13 +186,33 @@ export function Graph({ s, c, r, open, running, focus, print }: GraphProps) {
   const danger = (k: Part) => r.parts[k].util >= 100
   return (
     <section
-      className={'canvas' + (full ? ' expanded' : '') + (running ? ' running' : '')}
+      style={
+        !print && !full
+          ? {
+              minHeight: compact
+                ? Math.ceil(nodes.length / 2) * rowHeight + 104
+                : Math.max(350, Math.ceil(nodes.length / 4) * 107 + 86),
+            }
+          : undefined
+      }
+      className={'canvas adaptive' + (full ? ' expanded' : '') + (running ? ' running' : '')}
       aria-label="System diagram"
     >
       <div className="canvas-header">
-        <button className={'state ' + (r.healthy ? 'good' : 'bad')} onClick={() => open(r.bottleneck)}>
+        <button
+          className={'state ' + (r.healthy ? 'good' : 'bad')}
+          onClick={() => open(r.fault ?? r.bottleneck)}
+        >
           <i />
-          {running ? 'Simulating' : r.healthy ? 'Healthy' : r.error ? 'Overloaded' : 'Review needed'}
+          {running
+            ? 'Simulating'
+            : r.healthy
+              ? 'Healthy'
+              : r.fault
+                ? 'Component offline'
+                : r.error
+                  ? 'Overloaded'
+                  : 'Review needed'}
         </button>
         <button className="price-switch" aria-pressed={prices} onClick={() => togglePrices(!prices)}>
           {prices ? 'Show utilization' : 'Show costs'}
@@ -154,30 +228,34 @@ export function Graph({ s, c, r, open, running, focus, print }: GraphProps) {
           {full ? <Minimize2 /> : <Maximize2 />}
         </button>
       </div>
-      <div className="svg-box">
+      <div className="svg-box" ref={box}>
         <svg
           data-architecture=""
-          viewBox={compact ? '0 0 478 606' : '0 0 1000 468'}
+          viewBox={'0 0 ' + width + ' ' + height}
           className="diagram"
           role="group"
           aria-label="Interactive component map"
           onPointerDown={(e) => {
             if (zoom > 1 && !(e.target as Element).closest('[role="button"]')) {
-              drag.current = [e.clientX - pan[0], e.clientY - pan[1]]
+              const scale = e.currentTarget.getScreenCTM()?.a || 1
+              drag.current = [e.clientX / scale - pan[0], e.clientY / scale - pan[1], scale]
               e.currentTarget.setPointerCapture(e.pointerId)
             }
           }}
           onPointerMove={(e) => {
             if (drag.current) {
-              const [x, y] = drag.current
+              const [x, y, scale] = drag.current,
+                dx = (width * (zoom - 1)) / 2,
+                dy = (height * (zoom - 1)) / 2
               setPan([
-                Math.max(-480, Math.min(480, e.clientX - x)),
-                Math.max(-240, Math.min(240, e.clientY - y)),
+                Math.max(-dx, Math.min(dx, e.clientX / scale - x)),
+                Math.max(-dy, Math.min(dy, e.clientY / scale - y)),
               ])
             }
           }}
           onPointerUp={() => (drag.current = null)}
           onPointerCancel={() => (drag.current = null)}
+          onLostPointerCapture={() => (drag.current = null)}
           style={{ cursor: zoom > 1 ? 'grab' : 'default', touchAction: zoom > 1 ? 'none' : 'auto' }}
         >
           <g
@@ -186,20 +264,18 @@ export function Graph({ s, c, r, open, running, focus, print }: GraphProps) {
               transformOrigin: 'center',
             }}
           >
-            {edges.map(([from, to, path], i) => {
-              const color = danger(to) ? 'var(--red)' : i < 3 ? 'var(--wirehot)' : 'var(--wire)'
+            {edges.map(({ from, to, path }, i) => {
+              const marker = prefix + '-' + i
+              const hot = focus
+                ? focus.includes(from) && focus.includes(to)
+                : from === 'app' || to === 'app' || to === 'model'
+              const off = bypass(from) || bypass(to)
+              const color = danger(to) ? 'var(--red)' : hot ? 'var(--wirehot)' : 'var(--wire)'
               const active = !focus || focus.includes(to) || focus.includes(from)
               return (
-                <g key={to} opacity={bypass(to) || !active ? 0.22 : 1}>
+                <g key={marker} data-edge={from + '→' + to} opacity={off || !active ? 0.3 : 1}>
                   <defs>
-                    <marker
-                      id={'arrow-' + to + (focus ? 'walk' : '')}
-                      markerWidth="7"
-                      markerHeight="7"
-                      refX="6"
-                      refY="3.5"
-                      orient="auto"
-                    >
+                    <marker id={marker} markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
                       <path
                         d="M1.5 1L5 3.5L1.5 6"
                         fill="none"
@@ -214,14 +290,14 @@ export function Graph({ s, c, r, open, running, focus, print }: GraphProps) {
                     fill="none"
                     stroke={color}
                     strokeWidth="2"
-                    strokeDasharray={i === 7 ? '5 4' : undefined}
-                    markerEnd={'url(#arrow-' + to + (focus ? 'walk' : '') + ')'}
+                    strokeDasharray={to === 'monitor' || off ? '5 4' : undefined}
+                    markerEnd={'url(#' + marker + ')'}
                   />
-                  {!bypass(to) && (
+                  {!off && !print && (
                     <circle
                       className="packet"
                       r={running ? 4 : 2.7}
-                      fill={danger(to) ? 'var(--red)' : i < 3 ? 'var(--packet)' : 'var(--muted)'}
+                      fill={danger(to) ? 'var(--red)' : hot ? 'var(--packet)' : 'var(--muted)'}
                     >
                       <animateMotion
                         path={path}
@@ -234,18 +310,24 @@ export function Graph({ s, c, r, open, running, focus, print }: GraphProps) {
                 </g>
               )
             })}
-            {partKeys.map((k) => {
-              const Icon = icons[k],
-                [x, y] = positions[k],
+            {nodes.map(({ id: k, role }) => {
+              const Icon = icons[k] ?? icons[role] ?? Workflow,
+                [x, y] = positions.get(k)!,
                 [label, service] = map[k]
               const util = r.parts[k].util
-              const accent = danger(k) ? 'var(--red)' : colors[k]
+              // Keep the catalog labels intact. Condense only the longest lines,
+              // then use an ellipsis for unusually long custom component names.
+              const titleSize = label.length > 16 ? 15 : label.length > 13 ? 17 : 18.5
+              const title = label.length > 24 ? caption(label, 193, titleSize) : label
+              const subtitleSize = service.length > 22 ? 13.5 : 15.5
+              const accent = danger(k) ? 'var(--red)' : colors[role]
               const highlight = focus ? focus.includes(k) : k === 'app'
               return (
                 <g
                   key={k}
+                  data-node={k}
                   className={'node' + (highlight ? ' highlight' : '') + (danger(k) ? ' danger' : '')}
-                  transform={'translate(' + (x - 101) + ' ' + (y - 41) + ')'}
+                  transform={'translate(' + (x - card.width / 2) + ' ' + (y - card.height / 2) + ')'}
                   opacity={focus && !focus.includes(k) ? 0.43 : 1}
                   tabIndex={0}
                   role="button"
@@ -261,50 +343,49 @@ export function Graph({ s, c, r, open, running, focus, print }: GraphProps) {
                   <title>
                     {label +
                       ' · ' +
+                      service +
+                      ' · ' +
                       (bypass(k) ? 'Bypassed' : fmt(util) + '% capacity') +
-                      ' · Click to inspect'}
+                      (print ? '' : ' · Click to inspect')}
                   </title>
-                  <rect width="202" height="82" rx="12" className="shell" />
-                  <rect x="13" y="14" width="38" height="38" rx="10" fill={accent} fillOpacity=".13" />
-                  <Icon x={21} y={22} width={22} height={22} strokeWidth={1.9} color={accent} />
+                  <rect width={card.width} height={card.height} rx="12" className="shell" />
+                  <rect x="9" y="7" width="29" height="29" rx="8" fill={accent} fillOpacity=".13" />
+                  <Icon x={13} y={11} width={21} height={21} strokeWidth={1.9} color={accent} />
                   <text
-                    x="61"
-                    y="29"
-                    fontSize={label.length > 15 ? 14 : 15.7}
+                    x="45"
+                    y="27"
+                    fontSize={titleSize}
+                    textLength={label.length > 18 ? 154 : undefined}
+                    lengthAdjust="spacingAndGlyphs"
                     fontWeight="620"
                     letterSpacing="-.35"
                     fill="var(--text)"
                   >
-                    {label}
+                    {title}
                   </text>
-                  <text
-                    x="61"
-                    y="48"
-                    fontSize={service.length > 19 ? 10.7 : service.length > 17 ? 11.5 : 13.2}
-                    fill="var(--muted)"
-                  >
-                    {service}
+                  <text x="13" y="52" fontSize={subtitleSize} fill="var(--muted)">
+                    {caption(service, 185, subtitleSize)}
                   </text>
                   {prices ? (
-                    <text x="14" y="71" fontSize="13" fill={accent}>
+                    <text x="14" y="76" fontSize="15" fill={accent}>
                       {usd(r.parts[k].cost)} / mo
                     </text>
                   ) : (
                     <>
-                      <rect x="14" y="64" width="131" height="4.5" rx="2" fill="var(--track)" />
+                      <rect x="14" y="69" width="124" height="4.5" rx="2" fill="var(--track)" />
                       <rect
                         x="14"
-                        y="64"
-                        width={1.31 * Math.min(100, util)}
+                        y="69"
+                        width={1.24 * Math.min(100, util)}
                         height="4.5"
                         rx="2"
                         fill={util > 85 ? 'var(--amber)' : accent}
                         style={{ fill: danger(k) ? 'var(--red)' : undefined }}
                       />
                       <text
-                        x="188"
-                        y="70"
-                        fontSize="12"
+                        x="197"
+                        y="76"
+                        fontSize="15"
                         fontWeight="500"
                         textAnchor="end"
                         fill={danger(k) ? 'var(--red)' : 'var(--muted)'}
@@ -336,7 +417,7 @@ export function Graph({ s, c, r, open, running, focus, print }: GraphProps) {
             className="icon"
             aria-label="Zoom in"
             onClick={() => changeZoom(zoom + 0.2)}
-            disabled={zoom >= 2.4}
+            disabled={zoom >= 3.6}
           >
             <Plus />
           </button>
@@ -356,7 +437,7 @@ export function exportDiagram(s: Scenario, c: Config, r: Result) {
   const svg = document
     .querySelector<SVGSVGElement>('.export-frame .diagram')!
     .cloneNode(true) as SVGSVGElement
-  svg.querySelectorAll('.packet,title').forEach((e) => e.remove())
+  svg.querySelectorAll('.packet').forEach((e) => e.remove())
   svg.querySelectorAll('[tabindex]').forEach((e) => {
     e.removeAttribute('tabindex')
     e.removeAttribute('role')
@@ -373,14 +454,17 @@ export function exportDiagram(s: Scenario, c: Config, r: Result) {
     node.setAttribute('fill', token(size === 22 ? 'text' : 'muted'))
     svg.append(node)
   }
-  svg.setAttribute('viewBox', '0 -80 1000 580')
-  svg.setAttribute('width', '1500')
-  svg.setAttribute('height', '870')
+  const { width, height } = svg.viewBox.baseVal
+  const barHeight = 80,
+    totalHeight = height + barHeight + 38
+  svg.setAttribute('viewBox', [0, -barHeight, width, totalHeight].join(' '))
+  svg.setAttribute('width', String(width * 1.5))
+  svg.setAttribute('height', String(totalHeight * 1.5))
   svg.setAttribute('font-family', 'Arial, sans-serif')
   const rect = document.createElementNS(NS, 'rect')
   rect.setAttribute('y', '-80')
-  rect.setAttribute('height', '580')
-  rect.setAttribute('width', '1000')
+  rect.setAttribute('height', String(totalHeight))
+  rect.setAttribute('width', String(width))
   rect.setAttribute('fill', token('field'))
   svg.prepend(rect)
   svg.querySelectorAll('.shell').forEach((el) => {
@@ -390,7 +474,7 @@ export function exportDiagram(s: Scenario, c: Config, r: Result) {
     el.setAttribute('stroke', token(isDanger ? 'red' : active ? 'accent' : 'border'))
     el.setAttribute('stroke-width', '1.5')
   })
-  text(s.title, 22, -40, 22)
+  text(caption(s.title, width - 44, 22), 22, -40, 22)
   text(
     [s.family, c.provider, c.model, c.load + '×', c.failure === 'None' ? 'Normal traffic' : c.failure].join(
       '   ·   ',
@@ -408,7 +492,7 @@ export function exportDiagram(s: Scenario, c: Config, r: Result) {
       fmt(r.util) +
       '% peak capacity used',
     22,
-    480,
+    height + 11,
     14,
   )
   return new XMLSerializer().serializeToString(svg).replace(/var\(--([a-z-]+)\)/g, (_, name) => token(name))

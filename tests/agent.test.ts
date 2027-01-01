@@ -23,6 +23,42 @@ const draft = {
   test: 'Replace one delivery date and verify the latest version.',
   stages: ['Check reviewer role.', 'Index the latest bids.', 'Cite each date.', 'Sample citations.'],
 }
+const { stages: _stages, brief: _brief, ...context } = draft
+const nodes = [
+  { id: 'client', label: 'Bid reviewer', after: [] },
+  { id: 'guard', label: 'Supplier access check', after: ['client'] },
+  { id: 'app', label: 'Comparison service', after: ['guard'] },
+  { id: 'data', label: 'Bid packets', after: ['app'] },
+  { id: 'ocr', label: 'Extract bid pages', after: ['data'] },
+  { id: 'model', label: 'Compare delivery dates', after: ['app', 'ocr'] },
+  { id: 'monitor', label: 'Audit citation coverage', after: ['model'] },
+]
+const architecture = { scenario: draft, nodes }
+const simulation = {
+  schema: {
+    category: 'bid_class',
+    choices: ['service', 'hardware'],
+    measure: 'delay_days',
+    min: 0,
+    max: 90,
+  },
+  evaluation: {
+    name: 'Late delivery',
+    field: 'measure',
+    operator: 'gte',
+    value: 10,
+    action: 'Notify buyer',
+  },
+  finops: { node: 'ocr', driver: 'Bid pages processed', units: 3 },
+  monitoring: { node: 'model', signal: 'Bid comparison latency', thresholdMs: 1200 },
+}
+const hybridNodes = [
+  ...nodes.slice(0, 2),
+  { id: 'gateway', label: 'Private gateway', after: ['guard'] },
+  { ...nodes[2], after: ['gateway'] },
+  ...nodes.slice(3),
+]
+const blueprint = { nodes: hybridNodes, ...simulation }
 const review = 'Verify that the private link and supplier region are approved before testing.'
 const fakeKey = 'local-fixture-only'
 type Call = {
@@ -64,7 +100,7 @@ async function fixture(t: TestContext, respond?: (res: ServerResponse, index: nu
       body: JSON.parse(data),
     })
     if (respond) respond(res, calls.length)
-    else complete(res, calls.length % 2 ? draft : { review })
+    else complete(res, [architecture, simulation, { review }][(calls.length - 1) % 3])
   })
   process.env.FORMA_AGENT_URL = mock + '/v1/chat/completions'
   process.env.FORMA_AGENT_MODEL = 'workshop-model'
@@ -108,16 +144,17 @@ test('a missing secret or invalid endpoint disables generation without contactin
   assert.equal(calls.length, 0)
 })
 
-test('draft and review use separate system roles, validated constraints and one fixed endpoint', async (t) => {
+test('architect, simulation and reviewer use distinct roles and validated outputs from earlier calls', async (t) => {
   const { url, post, calls } = await fixture(t)
   const info = await fetch(url)
   assert.equal(info.headers.get('cache-control'), 'no-store')
   assert.deepEqual(await info.json(), { available: true, model: 'workshop-model' })
   assert.equal(calls.length, 0)
-  const response = await post()
+  const constraints = { ...input, context }
+  const response = await post(constraints)
   assert.equal(response.status, 200)
-  assert.deepEqual(await response.json(), { scenario: draft, review })
-  assert.equal(calls.length, 2)
+  assert.deepEqual(await response.json(), { scenario: draft, blueprint, review })
+  assert.equal(calls.length, 3)
   for (const call of calls) {
     assert.equal(call.authorized, true)
     assert.equal(call.path, '/v1/chat/completions')
@@ -128,9 +165,34 @@ test('draft and review use separate system roles, validated constraints and one 
     )
     assert.equal(JSON.stringify(call.body).includes(fakeKey), false)
   }
-  assert.notEqual(calls[0].body.messages[0].content, calls[1].body.messages[0].content)
+  assert.equal(new Set(calls.map((call) => call.body.messages[0].content)).size, 3)
+  assert.match(calls[1].body.messages[0].content, /Allowed cost components: ocr$/)
+  assert.deepEqual(JSON.parse(calls[0].body.messages[1].content), constraints)
+  assert.deepEqual(JSON.parse(calls[1].body.messages[1].content), {
+    constraints,
+    scenario: draft,
+    nodes: hybridNodes,
+  })
+  assert.deepEqual(JSON.parse(calls[2].body.messages[1].content), {
+    constraints,
+    scenario: draft,
+    blueprint,
+  })
+})
+
+test('a new brief can select a category review rule without existing context', async (t) => {
+  const evaluation = { ...simulation.evaluation, field: 'category', operator: 'equals', value: 'hardware' }
+  const { post, calls } = await fixture(t, (res, n) =>
+    complete(res, [architecture, { ...simulation, evaluation }, { review }][n - 1]),
+  )
+  const response = await post()
+  assert.equal(response.status, 200)
+  assert.deepEqual(await response.json(), {
+    scenario: draft,
+    blueprint: { ...blueprint, evaluation },
+    review,
+  })
   assert.deepEqual(JSON.parse(calls[0].body.messages[1].content), input)
-  assert.deepEqual(JSON.parse(calls[1].body.messages[1].content), { constraints: input, scenario: draft })
 })
 
 test('same-origin JSON requests are required and malformed inputs never reach a model', async (t) => {
@@ -155,6 +217,11 @@ test('same-origin JSON requests are required and malformed inputs never reach a 
     { ...input, users: 1.5 },
     { ...input, latency: '1' },
     { ...input, budget: 1_000_000_001 },
+    { ...input, context: null },
+    { ...input, context: { ...context, source: 'X'.repeat(181) } },
+    { ...input, context: { ...context, risk: '' } },
+    { ...input, context: { ...context, endpoint: origin } },
+    { ...input, context: { title: 'Missing fields' } },
   ])
     assert.equal((await post(bad)).status, 400)
   assert.equal(calls.length, 0)
@@ -162,15 +229,16 @@ test('same-origin JSON requests are required and malformed inputs never reach a 
 
 test('invalid drafts and reviewer failures return no partial result, secret or upstream diagnostics', async (t) => {
   const { post, calls } = await fixture(t, (res, n) => {
-    if (n === 1) return complete(res, { ...draft, stages: ['incomplete'] })
-    if (n === 2) return complete(res, { ...draft, title: 'x'.repeat(101) })
-    if (n === 3) return complete(res, { ...draft, extra: true })
-    if (n === 4) return complete(res, { ...draft, brief: fakeKey })
-    if (n === 5) return complete(res, draft)
-    if (n === 6) return complete(res, { review: 'x'.repeat(901) })
-    if (n === 7) return res.writeHead(503).end(fakeKey)
-    if (n === 8) return res.end('x'.repeat(65537))
-    if (n === 9) return res.writeHead(302, { Location: '/forbidden' }).end()
+    if (n === 1) return complete(res, { nodes, scenario: { ...draft, stages: ['incomplete'] } })
+    if (n === 2) return complete(res, { nodes, scenario: { ...draft, title: 'x'.repeat(101) } })
+    if (n === 3) return complete(res, { nodes, scenario: { ...draft, extra: true } })
+    if (n === 4) return complete(res, { nodes, scenario: { ...draft, brief: fakeKey } })
+    if (n === 5) return complete(res, architecture)
+    if (n === 6) return complete(res, simulation)
+    if (n === 7) return complete(res, { review: 'x'.repeat(901) })
+    if (n === 8) return res.writeHead(503).end(fakeKey)
+    if (n === 9) return res.end('x'.repeat(65537))
+    if (n === 10) return res.writeHead(302, { Location: '/forbidden' }).end()
     res.writeHead(500).end()
   })
   for (let i = 0; i < 8; i++) {
@@ -180,13 +248,50 @@ test('invalid drafts and reviewer failures return no partial result, secret or u
       error: 'The design service did not return a valid reviewed design.',
     })
   }
-  assert.equal(calls.length, 9)
+  assert.equal(calls.length, 10)
 })
 
-test('the two model calls share a bounded deadline', async (t) => {
+test('a malformed graph cannot reach either downstream agent', async (t) => {
+  const bad = [
+    nodes.slice(0, -1),
+    [...nodes, nodes[2]],
+    [{ ...nodes[0], after: ['app'] }, ...nodes.slice(1)],
+    [...nodes.slice(0, 4), { ...nodes[4], after: ['model'] }, ...nodes.slice(5)],
+    [...nodes, { id: 'approval', after: ['monitor'], label: '<script>invalid</script>' }],
+  ]
+  const { post, calls } = await fixture(t, (res, n) =>
+    complete(res, { scenario: draft, nodes: bad[n - 1] }),
+  )
+  for (const _ of bad) assert.equal((await post()).status, 502)
+  assert.equal(calls.length, bad.length)
+})
+
+test('simulation must refer to the approved graph, use valid data domains and preserve the original nodes', async (t) => {
+  const bad = [
+    { nodes },
+    { schema: { ...simulation.schema, category: 'prototype' } },
+    { schema: { ...simulation.schema, choices: ['repeat', 'repeat'] } },
+    { evaluation: { ...simulation.evaluation, value: 1000 } },
+    { evaluation: { ...simulation.evaluation, field: 'category', operator: 'equals', value: 'unknown' } },
+    { finops: { ...simulation.finops, node: 'app' } },
+    { finops: { ...simulation.finops, node: 'training' } },
+    { finops: { ...simulation.finops, units: -1 } },
+    { monitoring: { ...simulation.monitoring, node: 'unknown' } },
+    { monitoring: { ...simulation.monitoring, thresholdMs: 0 } },
+    { monitoring: { ...simulation.monitoring, thresholdMs: 1.5 } },
+    { monitoring: { ...simulation.monitoring, signal: fakeKey } },
+  ]
+  const { post, calls } = await fixture(t, (res, n) =>
+    complete(res, n % 2 ? architecture : { ...simulation, ...bad[n / 2 - 1] }),
+  )
+  for (const _ of bad) assert.equal((await post()).status, 502)
+  assert.equal(calls.length, bad.length * 2)
+})
+
+test('the three model calls share a bounded deadline', async (t) => {
   const { post } = await fixture(t, () => {})
   const timeout = AbortSignal.timeout.bind(AbortSignal)
-  t.mock.method(AbortSignal, 'timeout', (ms: number) => timeout(ms === 45000 ? 50 : ms))
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => timeout(ms === 90000 ? 50 : ms))
   const result = await post()
   assert.equal(result.status, 504)
   assert.deepEqual(await result.json(), { error: 'The design service timed out.' })
@@ -230,5 +335,5 @@ test('the rolling rate cap prevents new provider calls after twelve accepted des
   const response = await post()
   assert.equal(response.status, 429)
   assert.equal(response.headers.get('retry-after'), '60')
-  assert.equal(calls.length, 24)
+  assert.equal(calls.length, 36)
 })

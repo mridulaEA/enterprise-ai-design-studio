@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   BookOpen,
   FlaskConical,
@@ -30,7 +30,7 @@ import {
   FileUp,
 } from 'lucide-react'
 import { scenarios, type Scenario } from './catalog'
-import { type Config, type Part, simulate, defaults, models } from './engine'
+import { type Config, type Part, simulate, defaults, models, updateConfig } from './engine'
 import {
   validated,
   details,
@@ -40,7 +40,6 @@ import {
   goals,
   fresh,
   controls,
-  partKeys,
   report,
   download,
   type Design,
@@ -154,23 +153,36 @@ const tabs = [
 type Tab = (typeof tabs)[number][0]
 function App() {
   const [screen, screenTo] = useState(route)
-  const { s, page } = screen
-  const [d, put] = useState(() => getDesign(s))
+  const { s: catalogCase, page } = screen
+  const [d, put] = useState(() => getDesign(catalogCase))
+  const s = useMemo(
+    () => (d.id === catalogCase.id && d.revision ? { ...catalogCase, ...d.revision } : catalogCase),
+    [catalogCase, d.revision, d.id],
+  )
   const [light, theme] = useState(() => load('light', false))
   const [modal, show] = useState('')
-  const [part, inspect] = useState<Part>('app')
+  const [inspected, inspect] = useState<Part>('app')
   const [metric, measure] = useState(0)
   const [tab, select] = useState<Tab>('diagram')
-  const [saved, save] = useState<Saved[]>(() =>
-    load<Saved[]>('saved', []).filter((x) => {
+  const [saved, save] = useState<Saved[]>(() => {
+    const entries = load<unknown>('saved', [])
+    if (!Array.isArray(entries)) return []
+    return entries.flatMap((x) => {
       try {
-        validated(x)
-        return typeof x.name === 'string'
+        const design = validated(x)
+        if (
+          typeof x.name !== 'string' ||
+          !x.name.trim() ||
+          typeof x.savedAt !== 'string' ||
+          !Number.isFinite(Date.parse(x.savedAt))
+        )
+          return []
+        return [{ ...design, name: x.name.trim(), savedAt: x.savedAt }]
       } catch {
-        return false
+        return []
       }
-    }),
-  )
+    })
+  })
   const [choice, compareTo] = useState('')
   const [stamp, setStamp] = useState(0)
   const [fileError, showError] = useState('')
@@ -187,6 +199,9 @@ function App() {
   const tasks = goals(s, c, r)
   const count = controls.filter((_, i) => d.checks[i]?.trim()).length
   const map = details(s, c)
+  const partKeys = r.architecture.keys
+  const part = partKeys.includes(inspected) ? inspected : 'app'
+  const selectedNode = r.architecture.byId[part]
   const active = run > 0
   const walk = screen.view === 'build' && page === 'studio'
   const brief = screen.view === 'brief' && page === 'studio'
@@ -196,7 +211,7 @@ function App() {
     show('part')
   }
   const set = (updates: Partial<Config>) =>
-    put((old) => ({ ...old, config: { ...old.config, ...updates } }))
+    put((old) => ({ ...old, config: updateConfig(s, old.config, updates) }))
   const settings = { s, c, set }
   const close = () => {
     show('')
@@ -310,16 +325,46 @@ function App() {
   const model = models.find((m) => m.name === c.model)!
   const target = saved.find((x) => x.savedAt === choice && x.id === s.id)
   const base = target?.config ?? defaults(s),
-    other = simulate(s, base)
+    other = simulate(target?.revision ? { ...catalogCase, ...target.revision } : catalogCase, base)
   const [label, service, description, tip] = map[part]
   const stats = r.parts[part]
-  const PartIcon = icons[part]
+  const PartIcon = icons[part] ?? icons[selectedNode.role]
   const stages = ['Identity & access', 'Data & context', 'Decision flow', 'Quality & operations']
   const focus: Part[][] = [
-    ['client', 'gateway', 'identity'],
-    ['cache', 'data', 'app'],
-    ['app', 'model', 'guard'],
-    ['monitor', 'app', 'model'],
+    ['client', 'gateway', 'identity', 'redact'],
+    [
+      'cache',
+      'data',
+      'ingest',
+      'stream',
+      'queue',
+      'transform',
+      'ocr',
+      'transcribe',
+      'embed',
+      'vector',
+      'index',
+      'feature',
+      'search',
+      'graph',
+      'enrich',
+      'batch',
+    ],
+    [
+      'app',
+      'model',
+      'guard',
+      'tool',
+      'rules',
+      'approval',
+      'rerank',
+      'training',
+      'reconcile',
+      'forecast',
+      'twin',
+      'router',
+    ],
+    ['monitor', 'evaluate', 'registry', 'archive', 'delivery', 'audit', 'notify', 'ledger'],
   ]
   const openSave = () => {
     rename(s.title + ' · ' + (saved.filter((x) => x.id === s.id).length + 1))
@@ -371,7 +416,7 @@ function App() {
       <header>
         <div className="top">
           <a className="brand" href={'#' + nav(s.id)}>
-            <img src="/forma.svg" alt="" />
+            <img src={import.meta.env.MODE === 'pages' ? './forma.svg' : '/forma.svg'} alt="" />
             Forma
           </a>
           <nav>
@@ -447,6 +492,12 @@ function App() {
                   View brief
                   <ArrowRight />
                 </a>
+                <button className="agent-open" aria-label="Design agents" onClick={() => show('agents')}>
+                  <WandSparkles /> Design agents{' '}
+                  <span>
+                    · {c.generated ? 'Live plan' : 'Local'} · {partKeys.length} components
+                  </span>
+                </button>
               </div>
             </div>
             <div className="actions">
@@ -487,6 +538,14 @@ function App() {
               </button>
             </div>
           </div>
+          {r.fault && (
+            <p className="fault-banner">
+              Component offline · {map[r.fault][0]}{' '}
+              <button className="outline" onClick={() => set({ nodeFault: undefined })}>
+                Restore component
+              </button>
+            </p>
+          )}
           <div className="work">
             <div className="panel board">
               <div className="tabs">
@@ -523,7 +582,7 @@ function App() {
                       <button
                         className="outline"
                         onClick={() => {
-                          put({ ...fresh(s), checks: d.checks })
+                          put({ ...fresh(catalogCase), checks: d.checks })
                           notify('Challenge progress and settings reset')
                         }}
                       >
@@ -615,16 +674,31 @@ function App() {
                         </tbody>
                       </table>
                       <h3>Configuration changes</h3>
-                      {(Object.keys(c) as (keyof Config)[])
-                        .filter((k) => base[k] !== c[k])
+                      {d.revision && (
+                        <p>
+                          Revised architecture · {partKeys.length} components. {s.brief}
+                        </p>
+                      )}
+                      {(Object.keys({ ...base, ...c }) as (keyof Config)[])
+                        .filter(
+                          (k) =>
+                            k !== 'generationReview' && JSON.stringify(base[k]) !== JSON.stringify(c[k]),
+                        )
                         .map((k) => (
                           <p key={k}>
-                            {k} · {String(base[k])} → {String(c[k])}
+                            {k === 'generated'
+                              ? 'Component plan · ' +
+                                other.architecture.keys.join(' → ') +
+                                ' / ' +
+                                partKeys.join(' → ')
+                              : k +
+                                ' · ' +
+                                String(base[k] ?? 'Default') +
+                                ' → ' +
+                                String(c[k] ?? 'Default')}
                           </p>
                         ))}
-                      {Object.keys(c).every((k) => base[k as keyof Config] === c[k as keyof Config]) && (
-                        <p>No changes yet.</p>
-                      )}
+                      {JSON.stringify(base) === JSON.stringify(c) && !d.revision && <p>No changes yet.</p>}
                     </>
                   )}
                 </section>
@@ -633,7 +707,7 @@ function App() {
             <Controls
               {...settings}
               reset={() => {
-                set(defaults(s))
+                set({ ...defaults(s), nodeFault: undefined, driverUnits: undefined, skipReview: undefined })
                 notify('Starting settings restored')
               }}
               advanced={() => show('advanced')}
@@ -676,10 +750,19 @@ function App() {
               <b>{time(s.latency)}</b>
             </div>
           </div>
-          {d.custom && (
+          {d.custom && !d.revision && (
             <>
               <h3>{d.custom.origin} review</h3>
               <p>{d.custom.review}</p>
+            </>
+          )}
+          {c.generationReview && (!d.custom || d.revision) && (
+            <>
+              <h3>Architecture review</h3>
+              <small>
+                Based on the generated proposal. Later configuration changes require a new review.
+              </small>
+              <p>{c.generationReview}</p>
             </>
           )}
           <h3>Success measure</h3>
@@ -779,10 +862,16 @@ function App() {
       {current === 'part' && (
         <Modal title={label} close={close}>
           <h2>
-            <PartIcon color={colors[part]} />
+            <PartIcon color={colors[part] ?? colors[selectedNode.role]} />
             {service}
           </h2>
           <p>{description}</p>
+          <p className="muted">
+            Depends on {selectedNode.after.map((id) => map[id][0]).join(' · ') || 'the incoming workload'}.
+            {r.critical.includes(part)
+              ? ' On the critical path.'
+              : ' Parallel or bypassed on the current path.'}
+          </p>
           <div className="fact-grid">
             {[
               ['Demand', fmt(stats.demand, 2) + ' ' + stats.unit],
@@ -797,6 +886,12 @@ function App() {
             ))}
           </div>
           <p>{tip}</p>
+          <button
+            className="outline"
+            onClick={() => set({ nodeFault: c.nodeFault === part ? undefined : part })}
+          >
+            {c.nodeFault === part ? 'Restore component' : 'Simulate component outage'}
+          </button>
           {part === 'model' ? (
             <>
               <ModelPicker {...settings} />
@@ -1010,7 +1105,11 @@ function App() {
             <button
               className="outline"
               onClick={() =>
-                download(s.id + '-design.json', JSON.stringify(d, null, 2), 'application/json')
+                download(
+                  s.id + '-design.json',
+                  JSON.stringify({ ...d, architecture: r.architecture }, null, 2),
+                  'application/json',
+                )
               }
             >
               <Download />
@@ -1025,7 +1124,7 @@ function App() {
                     'Component,Service,Monthly USD,Utilization %,Latency ms',
                     ...partKeys.map((k) =>
                       [
-                        JSON.stringify(map[k][0]),
+                        '"' + map[k][0].replace(/^[=+@-]/, (m) => "'" + m).replaceAll('"', '""') + '"',
                         JSON.stringify(map[k][1]),
                         r.parts[k].cost.toFixed(2),
                         r.parts[k].util.toFixed(2),
@@ -1041,6 +1140,11 @@ function App() {
               Component costs · CSV
             </button>
           </div>
+        </Modal>
+      )}
+      {current === 'agents' && (
+        <Modal large title="Design agents" close={close}>
+          <Generator s={s} c={c} existing open={restore} />
         </Modal>
       )}
       {current === 'generate' && (
@@ -1068,8 +1172,8 @@ function App() {
           <h3>Build a new design</h3>
           <p>
             The local planner ranks combinations using the simulator. Live agent mode, when configured on
-            the server, sends only the entered brief and constraints to the configured model on explicit
-            submission. Review all generated content.
+            the server, sends your brief, constraints and selected scenario context to the configured model
+            on explicit submission. Review all generated content.
           </p>
           <h3>Before a client review</h3>
           <p>

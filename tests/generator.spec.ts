@@ -1,3 +1,6 @@
+import { scenarios } from '../src/catalog'
+import { defaults } from '../src/engine'
+import { localBlueprint } from '../src/localAgents'
 import { test, expect } from '@playwright/test'
 
 test('all fifty reference topics and custom designs remain independently selectable', async ({ page }) => {
@@ -43,6 +46,7 @@ test('live generation sends a brief only on request and previews the reviewed de
     posts.push(route.request().postDataJSON())
     return route.fulfill({
       json: {
+        blueprint: localBlueprint(scenarios[1], defaults(scenarios[1])),
         scenario: {
           title: 'Shipment exception triage',
           brief: 'Investigate delayed cargo.',
@@ -77,4 +81,22 @@ test('live generation sends a brief only on request and previews the reviewed de
   expect(posts).toEqual([expect.objectContaining({ brief, provider: 'Cloud agnostic' })])
   await modal.getByRole('button', { name: 'Add to studio' }).click()
   await expect(page.getByLabel('Cloud provider')).toHaveValue('Cloud agnostic')
+})
+
+test('regenerate a catalog design from edited requirements locally without a model', async ({ page }) => {
+  await page.goto('/#/studio/knowledge')
+  const audio = page.locator('.diagram [data-node="transcribe"]')
+  await expect(audio).toHaveCount(0)
+  await page.getByRole('button', { name: 'Design agents' }).click()
+  const d = page.getByRole('dialog')
+  await d
+    .getByLabel('Business requirement')
+    .fill('Transcribe audio recordings for the policy library and use time codes when citing answers.')
+  await d.getByRole('button', { name: 'Generate architecture' }).click()
+  await d.getByRole('button', { name: 'Apply architecture' }).click()
+  await expect(audio).toHaveCount(1)
+  await page.reload()
+  await expect(audio).toHaveCount(1)
+  await page.getByRole('link', { name: 'View brief' }).click()
+  await expect(d).toContainText('Transcribe audio recordings')
 })

@@ -1,3 +1,4 @@
+import { condition } from './architecture'
 import { useMemo, useState, useEffect } from 'react'
 import {
   Activity,
@@ -19,7 +20,7 @@ import {
 } from 'lucide-react'
 import { scenarios, type Scenario } from './catalog'
 import { defaults, simulate, type Config } from './engine'
-import { fmt, time, usd, download, providers, failures, details, partKeys } from './design'
+import { fmt, time, usd, download, providers, failures, details } from './design'
 import { Choice, Input, ModelPicker, Toggle, type Settings } from './Controls'
 import { experiment, initialLab, type LabInput } from './experiments'
 import { FinOps } from './FinOps'
@@ -68,6 +69,7 @@ function Samples({ rows, trace, s }: { rows: Sample[]; trace: (id: string) => vo
     'All requests': () => true,
     'Failed checks': (r) => !r.passed,
     'Service failures': (r) => r.failed,
+    'Review required': (r) => r.needsReview,
     'Missing data': (r) => r.missing,
     Drift: (r) => r.drift,
     'Unsafe inputs': (r) => r.unsafe,
@@ -199,12 +201,17 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
   const mode = labs.find(([id]) => id === view)?.[0] || 'data'
   const path = (scenario: Scenario, id: string) => '#/lab/' + scenario.id + '/' + id
   const output = useMemo(() => experiment(s, c, a), [s, c, a])
-  const base = useMemo(() => experiment(s, defaults(s), a), [s, a])
+  const base = useMemo(
+    () => experiment(s, { ...defaults(s), generated: c.generated }, a),
+    [s, a, c.generated],
+  )
   const { rows, p95, passRate, safetyRate, coverage, errorRate, unitCost, alerts } = output
   const unsafe = rows.filter((r) => r.unsafe).length
   const stats = simulate(s, c)
   const trace = rows.find((r) => r.id === selected) ?? rows.find((r) => !r.passed) ?? rows[0]
   const parts = details(s, c)
+  const graph = stats.architecture,
+    partKeys = graph.keys
   const failed = rows.filter((r) => !r.passed)
   const options = scenarios.filter((x) => group === 'All industries' || x.industry === group)
   const chooseCase = (item: Scenario) => {
@@ -220,7 +227,10 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
     safetyRate === 100 &&
     unsafe > 0 &&
     errorRate === 0 &&
-    c.guardrails
+    c.guardrails &&
+    output.reviewCount > 0 &&
+    output.reviewed === output.reviewCount &&
+    !c.skipReview
   const metriccards = [
     ['Pass rate', percent(passRate), 'Target ' + a.target + '%'],
     ['Sample P95', time(p95), 'Target ' + time(c.latency)],
@@ -248,6 +258,7 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
           metric: s.metric,
           test: s.test,
           configuration: c,
+          architecture: graph,
           inputs: a,
           simulated: true,
           checksPassed: isReady,
@@ -279,6 +290,9 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
           'Service error',
           'Passed',
           'Reason',
+          'Expected',
+          'Simulated decision',
+          'Critical path',
           'Latency ms',
           'USD per attempt',
           ...partKeys.map((k) => k + ' ms'),
@@ -299,6 +313,9 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
           r.failed,
           r.passed,
           r.reason,
+          r.expected,
+          r.decision,
+          r.critical.join(' > '),
           r.latency.toFixed(3),
           r.cost.toFixed(8),
           ...partKeys.map((k) => r.spans[k].toFixed(3)),
@@ -373,9 +390,10 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
         />
         <Choice
           name="Use case"
-          options={options.map((x) => x.title)}
-          value={s.title}
-          change={(v) => chooseCase(scenarios.find((x) => x.title === v)!)}
+          options={options.map((x) => x.id)}
+          labels={options.map((x) => x.title)}
+          value={s.id}
+          change={(v) => chooseCase(options.find((x) => x.id === v)!)}
         />
         <Choice
           name="Cloud provider"
@@ -433,6 +451,22 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
             {numberField('size', 'Records', 1, 1000)}
             {numberField('seed', 'Seed', 0, 999999)}
           </div>
+          <label className="input-stack">
+            Component outage
+            <select
+              aria-label="Component outage"
+              className="lab-number"
+              value={stats.fault ?? ''}
+              onChange={(e) => set({ nodeFault: e.target.value || undefined })}
+            >
+              <option value="">None</option>
+              {graph.nodes.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.label}
+                </option>
+              ))}
+            </select>
+          </label>
           <h3>Evaluation inputs</h3>
           <div className="lab-fields">
             {numberField('missing', 'Missing data %')}
@@ -448,7 +482,7 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
             className="outline"
             onClick={() => {
               configure(initialLab)
-              set(defaults(s))
+              set({ ...defaults(s), nodeFault: undefined, driverUnits: undefined, skipReview: undefined })
               mark('')
               ran(0)
             }}
@@ -494,6 +528,17 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
                   <span>Passed</span>
                   <span>Failed check</span>
                 </div>
+                <div className="lab-note">
+                  <b>Input schema · {s.source}</b>
+                  <p>
+                    {graph.schema.category} · {graph.schema.choices.join(', ')}
+                    <br />
+                    {graph.schema.measure} · {fmt(graph.schema.min)} to {fmt(graph.schema.max)}
+                  </p>
+                  <p>
+                    {condition(graph)} → {graph.evaluation.action}
+                  </p>
+                </div>
                 <Samples rows={rows} s={s} trace={selectTrace} />
               </>
             )}
@@ -510,6 +555,22 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
                     {isReady ? <CheckCircle2 /> : <TriangleAlert />}
                     {isReady ? 'Checks passed' : 'Review needed'}
                   </span>
+                </div>
+                <div className="lab-note">
+                  <b>Review rule · {graph.evaluation.name}</b>
+                  <p>
+                    {condition(graph)} → {graph.evaluation.action}
+                  </p>
+                  <p>
+                    {output.reviewed} of {output.reviewCount} required reviews routed
+                  </p>
+                  <button
+                    className="outline"
+                    aria-pressed={Boolean(c.skipReview)}
+                    onClick={() => set({ skipReview: !c.skipReview })}
+                  >
+                    {c.skipReview ? 'Restore review routing' : 'Simulate missed reviews'}
+                  </button>
                 </div>
                 <div className="lab-note">
                   <b>Business success measure</b>
@@ -539,6 +600,12 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
                           unsafe ? percent(base.safetyRate) : 'Untested',
                           unsafe ? percent(safetyRate) : 'Untested',
                           '100%',
+                        ],
+                        [
+                          'Review routing',
+                          base.reviewCount ? base.reviewed + ' / ' + base.reviewCount : 'Untested',
+                          output.reviewCount ? output.reviewed + ' / ' + output.reviewCount : 'Untested',
+                          'All required',
                         ],
                         ['Service errors', percent(base.errorRate), percent(errorRate), '0%'],
                         ['P95 latency', time(base.p95), time(p95), '≤ ' + time(c.latency)],
@@ -599,6 +666,14 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
                     ))}
                   </select>
                 </div>
+                <div className="lab-note">
+                  <b>{graph.monitoring.signal}</b>
+                  <p className={output.thresholdExceeded ? 'fail' : ''}>
+                    {parts[graph.monitoring.node][0]} ·{' '}
+                    {output.monitoredP95 === null ? 'No active spans' : time(output.monitoredP95) + ' P95'}{' '}
+                    · Alert above {time(graph.monitoring.thresholdMs)}
+                  </p>
+                </div>
                 <Timeline rows={rows} show={mark} mark={trace.id} />
                 <div className="legend">
                   <span>Select a bar to inspect a slow request</span>
@@ -622,16 +697,38 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
                         : 'Cached response'}{' '}
                   · {'$' + fmt(trace.cost, 7)} allocated
                 </p>
+                <p>
+                  Expected {trace.expected} · Observed {trace.decision}
+                  {trace.needsReview ? ' · ' + graph.evaluation.action : ''}
+                </p>
+                {trace.stoppedAt && (
+                  <p className="fail">
+                    Failure at {parts[trace.stoppedAt][0]}. Dependent operations were skipped.
+                  </p>
+                )}
                 <details className="sample-input">
                   <summary>Inspect synthetic input</summary>
                   <pre>{JSON.stringify(trace.input, null, 2)}</pre>
                 </details>
+                <h3>Trace waterfall</h3>
+                <p>Highlighted spans form the critical path. Parallel branches overlap.</p>
                 <div className="spans">
                   {partKeys.map((k) => (
                     <div className="span" key={k}>
-                      <span>{parts[k][0]}</span>
+                      <span title={parts[k][1]}>{parts[k][0]}</span>
                       <div>
-                        <i style={{ width: (100 * trace.spans[k]) / (trace.latency || 1) + '%' }} />
+                        <i
+                          style={{
+                            marginLeft: (100 * trace.starts[k]) / (trace.latency || 1) + '%',
+                            backgroundColor:
+                              trace.stoppedAt === k
+                                ? 'var(--red)'
+                                : trace.critical.includes(k)
+                                  ? 'var(--accent)'
+                                  : 'var(--subtle)',
+                            width: (100 * trace.spans[k]) / (trace.latency || 1) + '%',
+                          }}
+                        />
                       </div>
                       <b>{trace.spans[k] ? time(trace.spans[k]) : 'Skipped'}</b>
                     </div>

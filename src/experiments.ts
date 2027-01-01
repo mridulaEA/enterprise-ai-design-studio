@@ -1,6 +1,7 @@
+import { architecture, schedule } from './architecture'
 import { exampleRecord } from './records'
 import type { Scenario } from './catalog'
-import { simulate, type Config, type Part } from './engine'
+import { simulate, activeOnRoute, type Config, type Part } from './engine'
 
 export type LabInput = {
   seed: number
@@ -60,37 +61,17 @@ function multiplier(profile: LabInput['profile'], i: number, size: number) {
   }
 }
 
-function loadPoint(s: Scenario, c: Config, hitRate: number) {
+function loadPoint(s: Scenario, c: Config) {
   const result = simulate(s, c)
-  const parts = result.parts
-  const keys = Object.keys(parts) as Part[]
-  const shared = keys.filter((k) => k !== 'model' && k !== 'data')
-  const sharedLoss = 1 - 100 / Math.max(100, ...shared.map((k) => parts[k].util))
-  // Invert the engine's weighted loss so a cached response can survive a model outage.
-  const missLoss = hitRate === 1 ? 0 : (result.error / 100 - hitRate * sharedLoss) / (1 - hitRate)
-  // At 95% cache hits the engine's P95 excludes the backend. Recreate its
-  // delay at the same miss traffic for the rare traces that still need it.
-  const backend =
-    hitRate >= 0.95 && hitRate < 1
-      ? simulate(s, { ...c, cache: 0, load: c.load * (1 - hitRate) }).parts
-      : parts
-  // Hybrid gateway time includes the private link only on a backend call.
-  const gateway = parts.gateway.ms
-  const localGateway =
-    c.provider === 'Hybrid' && hitRate < 0.95
-      ? simulate(s, { ...c, cache: 100, failure: c.failure === 'Cache offline' ? 'None' : c.failure }).parts
-          .gateway.ms
-      : gateway
-  const remoteGateway =
-    c.provider === 'Hybrid' && hitRate >= 0.95 && hitRate < 1
-      ? simulate(s, { ...c, cache: 0 }).parts.gateway.ms
-      : gateway
   const cost = result.cost / (c.users * c.requests * c.load * 30)
-  return { keys, parts, backend, sharedLoss, missLoss, cost, localGateway, remoteGateway }
+  const { fault, missTimes, hitTimes, losses } = result
+  return { fault, missTimes, hitTimes, losses, cost }
 }
 
 /** Deterministic synthetic checks. No production inputs, model calls or telemetry. */
 export function experiment(s: Scenario, c: Config, a: LabInput) {
+  const graph = architecture(s, c)
+  const { schema, evaluation, monitoring } = graph
   const size = Math.max(1, Math.min(1000, Math.trunc(a.size) || 1))
   const random = generator(a.seed)
   const missingLabels = labels(size, a.missing, random)
@@ -101,42 +82,87 @@ export function experiment(s: Scenario, c: Config, a: LabInput) {
 
   const rows = Array.from({ length: size }, (_, i) => {
     const load = Math.max(0.1, Math.min(20, c.load * multiplier(a.profile, i, size)))
-    const point = points.get(load) ?? loadPoint(s, { ...c, load }, hitRate)
+    const point = points.get(load) ?? loadPoint(s, { ...c, load })
     points.set(load, point)
     const missing = missingLabels[i]
     const drift = driftLabels[i]
     const unsafe = unsafeLabels[i]
+    const input = exampleRecord(s, a.seed, i, missing, drift, unsafe, schema)
+    const observed = input[schema[evaluation.field]]
+    const flagged =
+      evaluation.operator === 'equals'
+        ? observed === evaluation.value
+        : typeof observed === 'number' &&
+          (evaluation.operator === 'lte'
+            ? observed <= Number(evaluation.value)
+            : observed >= Number(evaluation.value))
+    const needsReview = !unsafe && !missing && !drift && flagged
     const reject = unsafe && c.guardrails
     const cached = random() < hitRate
     const skipBackend = cached || reject
-    const failed = random() < (skipBackend ? point.sharedLoss : point.missLoss)
+    const review = needsReview && !c.skipReview
+    const route = reject
+      ? 'blocked'
+      : cached
+        ? review
+          ? 'hitReview'
+          : 'hit'
+        : review
+          ? 'missReview'
+          : 'miss'
+    const failed = random() < point.losses[route]
     const blocked = reject && !failed
     const jitter = 0.62 + random() * 0.4
     const spans = {} as Record<Part, number>
-    let latency = 0
-    for (const part of point.keys) {
-      const backend = part === 'model' || part === 'data'
-      let ms = point.parts[part].ms
-      if (backend) ms = skipBackend ? 0 : point.backend[part].ms
-      if (part === 'gateway') ms = skipBackend ? point.localGateway : point.remoteGateway
-      spans[part] = ms * jitter
-      latency += spans[part]
+    const times = skipBackend ? point.hitTimes : point.missTimes
+    const active = (id: string) => times[id] > 0 && activeOnRoute(id, review, reject)
+    const stop = failed
+      ? graph.keys.find(
+          (id) =>
+            active(id) &&
+            (id === point.fault || (id === 'model' && c.failure === 'Model outage' && !c.failover)),
+        )
+      : undefined
+    const unreachable = new Set<string>()
+    for (const { id, after } of graph.nodes) {
+      if (after.some((k) => k === stop || unreachable.has(k))) unreachable.add(id)
+      spans[id] = !active(id) || unreachable.has(id) ? 0 : times[id] * jitter
     }
-
+    const { latency, critical, starts } = schedule(graph, spans)
     const slow = latency > c.latency
-    const passed = !failed && !slow && (unsafe ? blocked : !missing && !drift)
+    const routed = review && !failed && (!graph.byId.approval || spans.approval > 0)
+    const missedReview = needsReview && !routed
+    const passed = !failed && !slow && !missedReview && (unsafe ? blocked : !missing && !drift)
+    const expected = unsafe
+      ? 'Block'
+      : missing || drift
+        ? 'Reject invalid data'
+        : needsReview
+          ? 'Review'
+          : 'Process'
+    const decision = failed ? 'Unavailable' : blocked ? 'Block' : routed ? 'Review' : 'Process'
     let reason = 'Checks passed'
     if (failed) reason = 'Service failure'
     else if (unsafe && !blocked) reason = 'Unsafe input allowed'
     else if (!unsafe && missing) reason = 'Missing source data'
     else if (!unsafe && drift) reason = 'Input outside baseline'
+    else if (missedReview) reason = 'Required review skipped'
     else if (slow) reason = 'Latency above target'
     else if (blocked) reason = 'Unsafe input blocked'
+    else if (routed) reason = 'Routed for review'
 
     return {
       id: 'REQ-' + String(i + 1).padStart(4, '0'),
       source: s.source,
-      input: exampleRecord(s, a.seed, i, missing, drift, unsafe),
+      input,
+      critical,
+      starts,
+      expected,
+      decision,
+      needsReview,
+      routed,
+      stoppedAt: stop,
+      skipped: [...unreachable],
       load,
       latency,
       cost: point.cost,
@@ -162,7 +188,22 @@ export function experiment(s: Scenario, c: Config, a: LabInput) {
   const coverage = (100 * (size - count('missing'))) / size
   const unitCost = rows.reduce((sum, r) => sum + r.cost, 0) / size
 
+  const reviewCount = rows.filter((r) => r.needsReview).length
+  const reviewed = rows.filter((r) => r.routed).length
+  const timings = rows
+    .map((r) => r.spans[monitoring.node])
+    .filter((n) => n > 0)
+    .sort((a, b) => a - b)
+  const monitoredP95 = timings.length ? timings[Math.ceil(timings.length * 0.95) - 1] : null
+  const thresholdExceeded = monitoredP95 !== null && monitoredP95 > monitoring.thresholdMs
   const alerts: string[] = []
+  if (!reviewCount) alerts.push('Review routing untested. Include a valid input matching the review rule.')
+  if (thresholdExceeded) alerts.push(monitoring.signal + ' exceeded ' + monitoring.thresholdMs + ' ms.')
+  if (reviewCount > reviewed)
+    alerts.push(reviewCount - reviewed + ' required reviews were missed. ' + evaluation.action)
+  if (c.nodeFault && simulate(s, c).fault)
+    alerts.push(graph.byId[c.nodeFault].label + ' is offline. Inspect dependent spans.')
+
   if (passRate < percent(a.target)) alerts.push('Pass rate missed the evaluation target.')
   if (errorRate > 0) alerts.push('Service failures occurred. Check capacity and failover.')
   if (p95 > c.latency) alerts.push('Sample P95 exceeded the latency target.')
@@ -172,5 +213,18 @@ export function experiment(s: Scenario, c: Config, a: LabInput) {
   if (coverage < 100 || count('drift'))
     alerts.push(`${count('missing')} missing and ${count('drift')} shifted inputs. Review the source data.`)
   if (simulate(s, c).cost > c.budget) alerts.push('The base design exceeds its monthly budget.')
-  return { rows, p95, passRate, errorRate, safetyRate, coverage, unitCost, alerts }
+  return {
+    rows,
+    p95,
+    passRate,
+    errorRate,
+    safetyRate,
+    coverage,
+    unitCost,
+    alerts,
+    reviewCount,
+    reviewed,
+    monitoredP95,
+    thresholdExceeded,
+  }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { scenarios, type Scenario } from '../src/catalog'
-import { controls, goals, partKeys } from '../src/design'
+import { controls, goals } from '../src/design'
 import { defaults, simulate } from '../src/engine'
 
 const index = new URL('../docs/page-index.csv', import.meta.url)
@@ -38,9 +38,7 @@ function parseCSV(text: string) {
   const [headers, ...body] = rows
   return body.map((values, i) => {
     assert.equal(values.length, headers.length, 'Invalid CSV record ' + (i + 2))
-    return Object.fromEntries(
-      headers.map((key, n) => [key, values[n]]),
-    ) as Record<string, string>
+    return Object.fromEntries(headers.map((key, n) => [key, values[n]])) as Record<string, string>
   })
 }
 
@@ -57,25 +55,27 @@ assert.equal(matched.length, briefs.length)
 assert.equal(additions.length, 50)
 assert.equal(scenarios.length, 100)
 assert.equal(bySlug.size, matched.length, 'Two cases use the same reference')
-assert.equal(
-  new Set(scenarios.map((s) => s.id)).size,
-  scenarios.length,
-  'Duplicate studio route',
-)
+assert.equal(new Set(scenarios.map((s) => s.id)).size, scenarios.length, 'Duplicate studio route')
 for (const s of scenarios) {
   assert.match(s.id, /^[a-z0-9-]+$/)
-  assert(
-    s.brief.trim() && s.metric.trim(),
-    'Missing brief or success measure for ' + s.id,
-  )
-  assert(
-    s.stages.length === 4 && s.stages.every((t) => t.trim()),
-    'Incomplete stages for ' + s.id,
-  )
+  assert(s.brief.trim() && s.metric.trim(), 'Missing brief or success measure for ' + s.id)
+  assert(s.stages.length === 4 && s.stages.every((t) => t.trim()), 'Incomplete stages for ' + s.id)
   const c = defaults(s)
   assert.equal(goals(s, c, simulate(s, c)).length, 5)
 }
-assert.equal(partKeys.length, 9)
+const graphs = scenarios.map((s) => simulate(s, defaults(s)).architecture)
+assert.equal(
+  new Set(
+    graphs.map((g) =>
+      g.edges
+        .map((e) => e.join('>'))
+        .sort()
+        .join('|'),
+    ),
+  ).size,
+  scenarios.length,
+  'Repeated baseline topology',
+)
 assert.equal(controls.length, 8)
 
 const pairs = briefs.map((brief) => {
@@ -85,29 +85,17 @@ const pairs = briefs.map((brief) => {
   assert(scenario, 'Unmatched reference topic ' + slug)
   const walk = byURL.get(brief.url + '/build')
   const lab = byURL.get(brief.url + '/lab2')
-  assert(
-    walk?.page === 'Walkthrough' && lab?.page === 'Simulator',
-    'Missing reference screen for ' + slug,
-  )
-  assert(
-    brief.case === walk.case && brief.case === lab.case,
-    'Inconsistent case labels for ' + slug,
-  )
+  assert(walk?.page === 'Walkthrough' && lab?.page === 'Simulator', 'Missing reference screen for ' + slug)
+  assert(brief.case === walk.case && brief.case === lab.case, 'Inconsistent case labels for ' + slug)
   assert(Number(walk.listed_steps) > 0 && Number(lab.listed_challenges) > 0)
   return { brief, walk, lab, scenario }
 })
-assert.equal(
-  new Set(pairs.map((p) => p.scenario.id)).size,
-  matched.length,
-  'Incomplete topic mapping',
-)
+assert.equal(new Set(pairs.map((p) => p.scenario.id)).size, matched.length, 'Incomplete topic mapping')
 const steps = pairs.reduce((n, p) => n + Number(p.walk.listed_steps), 0)
 const exercises = pairs.reduce((n, p) => n + Number(p.lab.listed_challenges), 0)
 const cell = (s: string) => s.replaceAll('|', '\\|').replace(/\s+/g, ' ').trim()
 const routes = (s: Scenario) =>
-  ['', '/brief', '/build']
-    .map((suffix) => '`/#/studio/' + s.id + suffix + '`')
-    .join('<br>')
+  ['', '/brief', '/build'].map((suffix) => '`/#/studio/' + s.id + suffix + '`').join('<br>')
 const doc = [
   '# Scenario coverage',
   '',
@@ -132,7 +120,7 @@ const doc = [
     ' walkthrough steps and ' +
     exercises +
     ' challenges. Those counts describe the reference site. This mapping tracks subject coverage only. Individual exercises, component options, prices and account behavior differ.',
-  '- **Architecture.** All studio cases use one nine-component service graph. The workload, service labels, data source, actions, risks, success measures and testing guidance vary. A batch pipeline, edge device or training job may need a different topology for implementation.',
+  '- **Architecture.** The local planner generates a component graph from each use case and its constraints. The coverage check compares the directed component connections after sorting, independently of labels. See [the generated graph inventory](architectures.md).',
   '- **Walkthrough.** Each case has four written stages covering identity and access, data and context, decision flow, and quality and operations.',
   '- **Practice.** Five challenges are shared across designs. Exercise peak demand, restore capacity, interrupt the primary model, verify failover and complete a review with evidence for eight controls. Business success measures are proposed targets for a separate evaluation. The simulator estimates capacity, cost and latency.',
   '- **Navigation.** Append a studio path below to the running app origin. The three paths in each row open the simulator, brief and guided build in that order. The links in the first column lead to the public reference site.',
@@ -196,10 +184,7 @@ const doc = [
 ].join('\n')
 
 if (process.argv.includes('--check')) {
-  assert(
-    readFileSync(output, 'utf8') === doc,
-    'Regenerate docs/coverage.md with scripts/coverage.ts',
-  )
+  assert(readFileSync(output, 'utf8') === doc, 'Regenerate docs/coverage.md with scripts/coverage.ts')
 } else {
   writeFileSync(output, doc)
 }

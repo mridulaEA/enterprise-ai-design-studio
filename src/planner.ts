@@ -190,8 +190,7 @@ function describe(input: Brief): Scenario {
     throw new RangeError('Enter a valid brief and industry.')
   const industry = clean(input.industry)
   const brief = clean(input.brief)
-  if (!industry || !/[\p{L}\p{N}]/u.test(brief))
-    throw new RangeError('Enter an industry and a use case.')
+  if (!industry || !/[\p{L}\p{N}]/u.test(brief)) throw new RangeError('Enter an industry and a use case.')
   if (industry.length > 80 || brief.length > 2500)
     throw new RangeError('Use up to 80 characters for the industry and 2,500 for the brief.')
   if (!Object.hasOwn(patterns, family) || !providers.includes(provider))
@@ -224,8 +223,7 @@ function describe(input: Brief): Scenario {
       .slice(0, 2)
       .join(' ') || industry
   const domain = domains.find(([matches]) => matches.test(brief))
-  const topic =
-    domain?.[2] ?? capital(subject.length <= 15 ? subject : subject.split(' ')[0].slice(0, 15))
+  const topic = domain?.[2] ?? capital(subject.length <= 15 ? subject : subject.split(' ')[0].slice(0, 15))
   const source = domain?.[1] ?? topic + ' ' + pattern.source
   const action = topic + ' ' + pattern.action
   const sensitive = regulated.test(industry + ' ' + brief)
@@ -314,7 +312,7 @@ function compatible(s: Scenario) {
 
 // Probe the simulator at one replica and one quota unit. Demand is independent
 // of provisioned capacity, so its utilization reveals the required unit counts.
-function candidates(s: Scenario, provider: Config['provider']) {
+function candidates(s: Scenario, provider: Config['provider'], generated?: Config['generated']) {
   const baseline = defaults(s)
   const needsStandby =
     !/\b(no|without|disable) (failover|standby)\b/i.test(s.brief) &&
@@ -328,8 +326,10 @@ function candidates(s: Scenario, provider: Config['provider']) {
     )
   const base = {
     ...baseline,
+    ...(generated ? { generated } : {}),
     provider,
-    cache: disallowCache ? 0 : baseline.cache,
+    cache:
+      disallowCache || (generated && !generated.nodes.some((n) => n.id === 'cache')) ? 0 : baseline.cache,
     failover: needsStandby,
   }
   const { parts } = simulate(s, { ...base, replicas: 1, quota: 1 })
@@ -380,14 +380,30 @@ function rank(s: Scenario, config: Config) {
 }
 
 /** Compare options locally. A transient spike and sustained demand have different bills. */
-export function plan(input: Brief): {
+export function plan(
+  input: Brief,
+  existing?: Scenario,
+  generated?: Config['generated'],
+): {
   scenario: Scenario
   config: Config
   review: string
   alternatives: number
 } {
-  const scenario = describe(input)
-  const options = candidates(scenario, input.provider).map((c) => rank(scenario, c))
+  const scenario = existing
+    ? {
+        ...existing,
+        ...(input.brief.trim() !== existing.brief.trim() && !generated
+          ? { ...describe(input), id: existing.id, title: existing.title }
+          : {}),
+        users: input.users,
+        requests: input.requests,
+        budget: input.budget,
+        latency: input.latency,
+        brief: input.brief,
+      }
+    : describe(input)
+  const options = candidates(scenario, input.provider, generated).map((c) => rank(scenario, c))
   options.sort((a, b) => {
     for (let i = 0; i < a.scores.length; i++)
       if (a.scores[i] !== b.scores[i]) return a.scores[i] - b.scores[i]
@@ -401,9 +417,7 @@ export function plan(input: Brief): {
       ? 'To absorb bursts, ' +
         (burst.tips.slice(1).join(' ') || burst.tips[0]).replace(/^./, (c) => c.toLowerCase())
       : 'Validate output quality on held-out examples and confirm regional quotas before reserving capacity.'
-  const cheapest = options
-    .filter((o) => o.normal.healthy)
-    .sort((a, b) => a.normal.cost - b.normal.cost)[0]
+  const cheapest = options.filter((o) => o.normal.healthy).sort((a, b) => a.normal.cost - b.normal.cost)[0]
   const review = [
     'Local rules compared ' +
       options.length +

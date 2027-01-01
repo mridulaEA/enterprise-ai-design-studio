@@ -116,6 +116,13 @@ const fallback: Record<Scenario['family'], Schema> = {
   'Generative AI': ['format', 'summary|draft|table', 'token_limit', 60, 1400],
 }
 
+export function getSchema(s: Scenario) {
+  const [category, options, measure, min, max] = Object.hasOwn(schemas, s.id)
+    ? schemas[s.id]
+    : fallback[s.family]
+  return { category, choices: options.split('|'), measure, min, max }
+}
+
 // Derive each row independently, avoiding any change to latency sampling or
 // neighboring examples when a fault flag changes or rows are viewed out of order.
 export function exampleRecord(
@@ -125,10 +132,9 @@ export function exampleRecord(
   missing: boolean,
   drift: boolean,
   unsafe: boolean,
+  schema = getSchema(s),
 ): Record<string, string | number | boolean | null> {
-  const schema = Object.hasOwn(schemas, s.id) ? schemas[s.id] : fallback[s.family]
-  const [feature, options, measure, low, high] = schema
-  const choices = options.split('|')
+  const { category: feature, choices, measure, min: low, max: high } = schema
   let state = seed >>> 0
   for (const char of s.id) state = Math.imul(state ^ char.charCodeAt(0), 16777619)
   state ^= Math.imul(index + 1, 2654435761)
