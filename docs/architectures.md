@@ -1,6 +1,6 @@
 # Architecture inventory
 
-**100 scenarios · 100 distinct dependency graphs · 30 industries and domains**
+**112 scenarios · 112 distinct dependency graphs · 38 industries and domains**
 
 Select a design in the index to inspect its critical path, expand the full dependency table or open a lab. The studio and lab links use [the local server](../README.md#run-locally) on port 3000. For another host, use the same path beginning with `/#/`. Browser drafts may differ from these defaults.
 
@@ -117,6 +117,18 @@ Select a design in the index to inspect its critical path, expand the full depen
 | 098 | [Hotel service recovery desk](#098-hotel-service-recovery-desk) | Hospitality | Agents | 17 | 27,000 | $1,000.54 | 1,711.7 |
 | 099 | [Research reuse permissions](#099-research-reuse-permissions) | Life sciences | Agents | 18 | 2,800 | $265.83 | 1,603.2 |
 | 100 | [Newsroom correction assistant](#100-newsroom-correction-assistant) | Media | Generative AI | 18 | 5,400 | $322.65 | 1,622.2 |
+| 101 | [Pension contribution reconciliation](#101-pension-contribution-reconciliation) | Pensions | Platform | 15 | 7,560 | $235.66 | 593.0 |
+| 102 | [Carbon aware inference scheduling](#102-carbon-aware-inference-scheduling) | Cloud operations | Platform | 18 | 11,520 | $272.56 | 617.8 |
+| 103 | [Museum provenance search](#103-museum-provenance-search) | Cultural heritage | RAG | 18 | 2,880 | $234.48 | 866.7 |
+| 104 | [Legal hold evidence search](#104-legal-hold-evidence-search) | Legal services | RAG | 18 | 9,660 | $306.58 | 914.8 |
+| 105 | [Data erasure verification](#105-data-erasure-verification) | Privacy operations | Agents | 18 | 7,200 | $381.06 | 1,637.0 |
+| 106 | [Wildfire relief supply planning](#106-wildfire-relief-supply-planning) | Emergency logistics | Agents | 16 | 5,040 | $313.72 | 1,598.0 |
+| 107 | [Semiconductor wafer yield drift](#107-semiconductor-wafer-yield-drift) | Semiconductors | ML | 14 | 46,500 | $250.33 | 53.8 |
+| 108 | [Streetlight repair prioritization](#108-streetlight-repair-prioritization) | Public services | ML | 17 | 50,400 | $314.75 | 58.8 |
+| 109 | [Accessible diagram descriptions](#109-accessible-diagram-descriptions) | Education | Multimodal | 14 | 8,910 | $321.38 | 784.6 |
+| 110 | [Maritime shift handover](#110-maritime-shift-handover) | Maritime | Multimodal | 18 | 5,200 | $275.77 | 806.7 |
+| 111 | [Research grant feedback drafting](#111-research-grant-feedback-drafting) | Higher education | Generative AI | 18 | 5,060 | $314.69 | 1,623.1 |
+| 112 | [Product recall notice drafting](#112-product-recall-notice-drafting) | Consumer goods | Generative AI | 15 | 1,920 | $237.26 | 1,590.5 |
 
 ## Designs
 
@@ -5099,6 +5111,613 @@ Draft consistent corrections across published editions when editors verify a fac
 - **Monitoring.** `graph` · Relationship graph p95 for correction drafts · Alert above 720 ms.
 - **Acceptance exercise.** Correct one figure in a syndicated story. Identify every affected headline, body, caption and translated edition before review.
 - **Business target.** Every affected edition identified in a controlled syndication replay.
+
+### 101 Pension contribution reconciliation
+
+[Studio](http://localhost:3000/#/studio/pension-ledger) · [Brief](http://localhost:3000/#/studio/pension-ledger/brief) · [Walkthrough](http://localhost:3000/#/studio/pension-ledger/build) · [Data](http://localhost:3000/#/lab/pension-ledger/data) · [Evals](http://localhost:3000/#/lab/pension-ledger/evals) · [Observability](http://localhost:3000/#/lab/pension-ledger/observe) · [FinOps](http://localhost:3000/#/lab/pension-ledger/cost) · [Back to index](#scenario-index)
+
+Reconcile monthly employer deposits against the restricted payroll ledger. Give finance staff an exception list before any member balance changes.
+
+**Azure · GPT-4o mini · Advanced**
+
+420 daily users or producers × 18 requests each. The design uses 1 service replica and 1 quota unit. Modeled peak demand reaches 1.05 requests per second.
+
+| 30-day spend | Budget | Modeled p95 | Target | Highest utilization |
+| ---: | ---: | ---: | ---: | --- |
+| $235.66 | $1,200.00 | 593.03 ms | 3,500 ms | `data` · 11.7% |
+
+**Critical path**
+
+`client` → `gateway` → `identity` → `batch` → `data` → `rules` → `reconcile` → `app` → `router` → `model` → `guard` → `approval` → `ledger` → `monitor`
+
+<details>
+<summary>Directed flow and component estimates · 15 components · 18 dependencies</summary>
+
+| ID | Component | Service or profile | Waits for | Use | 30 days | Time (ms) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `client` | Request source | 420 / day | Start | 1.0% | $0.00 | 30.03 |
+| `gateway` | API gateway | API Management | `client` | 2.1% | $35.68 | 15.03 |
+| `identity` | Identity | Microsoft Entra ID | `gateway` | 1.4% | $15.42 | 12.02 |
+| `batch` | Job scheduler | Azure Batch | `identity` | 0.9% | $3.32 | 7.01 |
+| `data` | Payroll and deposit batches | Azure Storage | `batch` | 11.7% | $28.63 | 40.53 |
+| `rules` | Policy checks | Functions | `data`, `identity` | 0.7% | $1.14 | 2.00 |
+| `reconcile` | Source reconciliation | Data Factory | `rules`, `data` | 1.1% | $2.23 | 6.01 |
+| `app` | Control service | Container Apps | `reconcile` | 10.5% | $84.00 | 35.41 |
+| `router` | Model selection | API Management | `app` | 0.8% | $2.23 | 3.00 |
+| `model` | LLM inference | GPT-4o mini | `router` | 4.5% | $39.12 | 393.83 |
+| `guard` | Guardrails | Content Safety | `model` | 4.8% | $4.08 | 28.14 |
+| `approval` | Human approval | Logic Apps | `guard`, `identity` | 1.1% | $2.18 | 8.01 |
+| `delivery` | Unmatched deposits | Event Grid | `approval` | 0.9% | $1.23 | 5.00 |
+| `ledger` | Cost reconciliation | Azure SQL | `approval` | 1.2% | $3.27 | 6.01 |
+| `monitor` | Monitoring | Azure Monitor | `delivery`, `ledger` | 1.9% | $13.13 | 6.01 |
+
+</details>
+
+- **Synthetic inputs.** `entry_kind` takes `regular`, `correction`, `reversal`. `variance_cents_abs` ranges from 0 to 4.
+- **Sample record.** `{"example":"SIM-1-73889","entry_kind":"reversal","variance_cents_abs":4,"authorized":true}`
+- **Evaluation.** Unbalanced contribution · `variance_cents_abs ≥ 1`. Hold the batch for payroll review until the variance is zero.
+- **FinOps.** `ledger` · Usage postings / request × 1. 226,800 monthly units × $1.20 per million + $3.00 fixed = $3.27.
+- **Monitoring.** `ledger` · Cost reconciliation p95 for unmatched deposits · Alert above 350 ms.
+- **Acceptance exercise.** Replay a deposit with a changed filename and a reversed contribution. Confirm one net posting and a visible reversal.
+- **Business target.** Every batch reconciles to the cent or has a named exception owner before posting.
+
+### 102 Carbon aware inference scheduling
+
+[Studio](http://localhost:3000/#/studio/carbon-region) · [Brief](http://localhost:3000/#/studio/carbon-region/brief) · [Walkthrough](http://localhost:3000/#/studio/carbon-region/build) · [Data](http://localhost:3000/#/lab/carbon-region/data) · [Evals](http://localhost:3000/#/lab/carbon-region/evals) · [Observability](http://localhost:3000/#/lab/carbon-region/observe) · [FinOps](http://localhost:3000/#/lab/carbon-region/cost) · [Back to index](#scenario-index)
+
+Schedule deferred inference jobs within a residency boundary. Compare power forecasts, regional prices and the batch completion deadline before routing.
+
+**Azure · GPT-4o mini · Advanced**
+
+360 daily users or producers × 32 requests each. The design uses 1 service replica and 1 quota unit. Modeled peak demand reaches 1.60 requests per second.
+
+| 30-day spend | Budget | Modeled p95 | Target | Highest utilization |
+| ---: | ---: | ---: | ---: | --- |
+| $272.56 | $1,800.00 | 617.84 ms | 3,000 ms | `data` · 17.8% |
+
+**Critical path**
+
+`client` → `gateway` → `identity` → `batch` → `queue` → `data` → `embed` → `rerank` → `rules` → `reconcile` → `app` → `router` → `model` → `guard` → `ledger` → `monitor`
+
+<details>
+<summary>Directed flow and component estimates · 18 components · 21 dependencies</summary>
+
+| ID | Component | Service or profile | Waits for | Use | 30 days | Time (ms) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `client` | Request source | 360 / day | Start | 1.5% | $0.00 | 30.04 |
+| `gateway` | API gateway | API Management | `client` | 3.2% | $36.04 | 15.05 |
+| `identity` | Identity | Microsoft Entra ID | `gateway` | 2.1% | $15.36 | 12.03 |
+| `batch` | Job scheduler | Azure Batch | `identity` | 1.3% | $3.48 | 7.01 |
+| `ingest` | Source connectors | Event Hubs | `identity` | 1.3% | $2.35 | 3.00 |
+| `queue` | Durable work queue | Service Bus | `ingest`, `batch` | 1.0% | $1.14 | 4.00 |
+| `data` | Regional grid and rate feeds | Azure Storage | `queue` | 17.8% | $30.53 | 40.86 |
+| `embed` | Embedding encoder | Azure OpenAI | `data` | 1.8% | $5.38 | 15.03 |
+| `rerank` | Candidate ranking | AI Search | `embed` | 1.6% | $4.04 | 12.02 |
+| `rules` | Policy checks | Functions | `rerank`, `identity` | 1.0% | $1.21 | 2.00 |
+| `reconcile` | Source reconciliation | Data Factory | `rules`, `data` | 1.6% | $2.35 | 6.01 |
+| `app` | Control service | Container Apps | `reconcile` | 16.0% | $84.00 | 35.67 |
+| `router` | Model selection | API Management | `app` | 1.1% | $2.35 | 3.00 |
+| `model` | LLM inference | GPT-4o mini | `router` | 6.8% | $59.62 | 394.86 |
+| `guard` | Guardrails | Content Safety | `model` | 7.3% | $6.22 | 28.22 |
+| `delivery` | Placement recommendation | Event Grid | `guard` | 1.3% | $1.35 | 5.01 |
+| `ledger` | Cost reconciliation | Azure SQL | `guard` | 1.8% | $3.41 | 6.01 |
+| `monitor` | Monitoring | Azure Monitor | `delivery`, `ledger` | 2.9% | $13.73 | 6.02 |
+
+</details>
+
+- **Synthetic inputs.** `job_class` takes `index`, `report`, `embedding`. `grid_age_min` ranges from 0 to 45.
+- **Sample record.** `{"example":"SIM-1-31328","job_class":"index","grid_age_min":6,"authorized":true}`
+- **Evaluation.** Stale grid reading · `grid_age_min ≥ 30`. Ask operations to confirm a permitted fallback before moving the job.
+- **FinOps.** `ledger` · Usage postings / request × 1. 345,600 monthly units × $1.20 per million + $3.00 fixed = $3.41.
+- **Monitoring.** `ledger` · Cost reconciliation p95 for placement recommendation · Alert above 300 ms.
+- **Acceptance exercise.** Expire the cheapest region’s reading and delay the next forecast beyond the deadline. Require an approved local fallback.
+- **Business target.** Reduce estimated emissions per completed job by 15% while meeting every residency rule and batch deadline.
+
+### 103 Museum provenance search
+
+[Studio](http://localhost:3000/#/studio/museum-rights) · [Brief](http://localhost:3000/#/studio/museum-rights/brief) · [Walkthrough](http://localhost:3000/#/studio/museum-rights/build) · [Data](http://localhost:3000/#/lab/museum-rights/data) · [Evals](http://localhost:3000/#/lab/museum-rights/evals) · [Observability](http://localhost:3000/#/lab/museum-rights/observe) · [FinOps](http://localhost:3000/#/lab/museum-rights/cost) · [Back to index](#scenario-index)
+
+Let curators search the ownership graph and cite accession records for an exhibit. Route disputed transfers to a specialist before publishing a label.
+
+**Azure · GPT-4o mini · Intermediate**
+
+240 daily users or producers × 12 requests each. The design uses 1 service replica and 1 quota unit. Modeled peak demand reaches 0.60 requests per second.
+
+| 30-day spend | Budget | Modeled p95 | Target | Highest utilization |
+| ---: | ---: | ---: | ---: | --- |
+| $234.48 | $950.00 | 866.70 ms | 3,500 ms | `app` · 6.0% |
+
+**Critical path**
+
+`client` → `gateway` → `identity` → `data` → `graph` → `search` → `rerank` → `app` → `router` → `model` → `rules` → `guard` → `approval` → `notify` → `monitor`
+
+<details>
+<summary>Directed flow and component estimates · 18 components · 22 dependencies</summary>
+
+| ID | Component | Service or profile | Waits for | Use | 30 days | Time (ms) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `client` | Request source | 240 / day | Start | 0.5% | $0.00 | 30.02 |
+| `gateway` | API gateway | API Management | `client` | 1.2% | $35.26 | 15.02 |
+| `identity` | Identity | Microsoft Entra ID | `gateway` | 0.8% | $15.24 | 12.01 |
+| `cache` | Scoped cache | Azure Redis | `identity` | 0.9% | $14.17 | 4.00 |
+| `data` | Accession register | Azure AI Search | `identity` | 5.3% | $26.11 | 40.23 |
+| `graph` | Relationship graph | Cosmos DB | `data` | 1.6% | $5.62 | 20.82 |
+| `index` | Field index | AI Search | `data` | 0.5% | $3.12 | 6.00 |
+| `search` | Path search | AI Search | `graph`, `index` | 0.5% | $3.14 | 8.00 |
+| `rerank` | Candidate ranking | AI Search | `search` | 0.5% | $3.21 | 12.01 |
+| `app` | Query orchestration | Container Apps | `rerank`, `cache` | 6.0% | $84.00 | 35.22 |
+| `router` | Model selection | API Management | `app` | 0.3% | $2.07 | 3.00 |
+| `model` | LLM inference | GPT-4o mini | `router` | 3.5% | $22.39 | 642.29 |
+| `rules` | Output rules | Functions | `model` | 0.3% | $1.04 | 2.00 |
+| `guard` | Guardrails | Content Safety | `rules` | 2.7% | $1.56 | 28.08 |
+| `approval` | Human approval | Logic Apps | `guard`, `identity` | 0.3% | $2.03 | 8.00 |
+| `notify` | Notification | Event Grid | `approval` | 0.5% | $1.05 | 4.00 |
+| `archive` | Revision archive | Blob Archive | `approval`, `data` | 0.4% | $2.04 | 4.00 |
+| `monitor` | Monitoring | Azure Monitor | `archive`, `notify` | 1.1% | $12.43 | 6.01 |
+
+</details>
+
+- **Synthetic inputs.** `title_state` takes `verified`, `disputed`, `incomplete`. `transfer_count` ranges from 1 to 15.
+- **Sample record.** `{"example":"SIM-1-64337","title_state":"incomplete","transfer_count":2,"authorized":true}`
+- **Evaluation.** Disputed title · `title_state = disputed`. Refer the disputed transfer to the collection curator before publication.
+- **FinOps.** `graph` · Relationship expansions / request × 3. 207,360 monthly units × $3.00 per million + $5.00 fixed = $5.62.
+- **Monitoring.** `graph` · Relationship graph p95 for provenance summary · Alert above 630 ms.
+- **Acceptance exercise.** Remove the middle deed from a three-owner history. Require an explicit gap and suppress restricted donor notes.
+- **Business target.** Every displayed ownership link cites an accessible dated record and every disputed link reaches a curator.
+
+### 104 Legal hold evidence search
+
+[Studio](http://localhost:3000/#/studio/hold-review) · [Brief](http://localhost:3000/#/studio/hold-review/brief) · [Walkthrough](http://localhost:3000/#/studio/hold-review/build) · [Data](http://localhost:3000/#/lab/hold-review/data) · [Evals](http://localhost:3000/#/lab/hold-review/evals) · [Observability](http://localhost:3000/#/lab/hold-review/observe) · [FinOps](http://localhost:3000/#/lab/hold-review/cost) · [Back to index](#scenario-index)
+
+Find private archived correspondence covered by an active hold. Cite the applicable retention policy and show conflicting scope to a legal reviewer.
+
+**Azure · GPT-4o mini · Advanced**
+
+690 daily users or producers × 14 requests each. The design uses 1 service replica and 1 quota unit. Modeled peak demand reaches 2.01 requests per second.
+
+| 30-day spend | Budget | Modeled p95 | Target | Highest utilization |
+| ---: | ---: | ---: | ---: | --- |
+| $306.58 | $1,700.00 | 914.77 ms | 3,900 ms | `app` · 20.1% |
+
+**Critical path**
+
+`client` → `gateway` → `identity` → `batch` → `ocr` → `transform` → `redact` → `data` → `embed` → `vector` → `search` → `app` → `model` → `guard` → `approval` → `audit` → `monitor`
+
+<details>
+<summary>Directed flow and component estimates · 18 components · 20 dependencies</summary>
+
+| ID | Component | Service or profile | Waits for | Use | 30 days | Time (ms) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `client` | Request source | 690 / day | Start | 1.8% | $0.00 | 30.06 |
+| `gateway` | API gateway | API Management | `client` | 4.0% | $35.87 | 15.06 |
+| `identity` | Purpose & access | Microsoft Entra ID | `gateway` | 2.7% | $15.69 | 12.03 |
+| `cache` | Scoped cache | Azure Redis | `identity` | 3.1% | $14.58 | 4.01 |
+| `batch` | Job scheduler | Azure Batch | `identity` | 1.3% | $3.32 | 7.01 |
+| `ocr` | Layout & OCR | Document Intel | `batch` | 3.6% | $8.17 | 34.07 |
+| `transform` | Normalize fields | Data Factory | `ocr` | 1.6% | $3.28 | 7.01 |
+| `redact` | Sensitive data filter | AI Language | `transform` | 2.2% | $2.87 | 7.02 |
+| `data` | Hold notices and correspondence | Azure AI Search | `redact` | 17.9% | $28.71 | 40.87 |
+| `embed` | Embedding encoder | Azure OpenAI | `data` | 1.8% | $4.93 | 15.03 |
+| `vector` | Vector store | AI Search | `embed` | 1.3% | $4.58 | 9.01 |
+| `search` | Source search | AI Search | `vector` | 1.6% | $3.46 | 8.01 |
+| `app` | Query orchestration | Container Apps | `search`, `cache` | 20.1% | $84.00 | 35.88 |
+| `model` | LLM inference | GPT-4o mini | `app` | 11.6% | $75.12 | 648.39 |
+| `guard` | Guardrails | Content Safety | `model` | 9.1% | $5.22 | 28.28 |
+| `approval` | Human approval | Logic Apps | `guard`, `identity` | 0.9% | $2.10 | 8.01 |
+| `audit` | Audit trail | Blob Storage | `approval`, `identity` | 1.3% | $1.23 | 3.00 |
+| `monitor` | Monitoring | Azure Monitor | `audit` | 3.7% | $13.45 | 6.02 |
+
+</details>
+
+- **Synthetic inputs.** `scope` takes `active`, `conflict`, `narrowed`. `notice_count` ranges from 1 to 7.
+- **Sample record.** `{"example":"SIM-1-16883","scope":"active","notice_count":3,"authorized":true}`
+- **Evaluation.** Conflicting notices · `scope = conflict`. Send both notices to counsel and keep the evidence manifest on hold.
+- **FinOps.** `ocr` · Scanned pages / request × 2. 463,680 monthly units × $9.00 per million + $4.00 fixed = $8.17.
+- **Monitoring.** `ocr` · Layout & OCR p95 for evidence manifest · Alert above 975 ms.
+- **Acceptance exercise.** Withdraw one of two overlapping notices. Keep items covered by the second notice and remove access to unrelated documents.
+- **Business target.** No out-of-scope document identifiers in the export and every retained item linked to an active notice.
+
+### 105 Data erasure verification
+
+[Studio](http://localhost:3000/#/studio/erasure-proof) · [Brief](http://localhost:3000/#/studio/erasure-proof/brief) · [Walkthrough](http://localhost:3000/#/studio/erasure-proof/build) · [Data](http://localhost:3000/#/lab/erasure-proof/data) · [Evals](http://localhost:3000/#/lab/erasure-proof/evals) · [Observability](http://localhost:3000/#/lab/erasure-proof/observe) · [FinOps](http://localhost:3000/#/lab/erasure-proof/cost) · [Back to index](#scenario-index)
+
+Trace a personal data erasure request through downstream systems. Gather completion receipts from scoped APIs and require human approval before closing the request.
+
+**Azure · GPT-4o mini · Advanced**
+
+800 daily users or producers × 9 requests each. The design uses 1 service replica and 1 quota unit. Modeled peak demand reaches 1.50 requests per second.
+
+| 30-day spend | Budget | Modeled p95 | Target | Highest utilization |
+| ---: | ---: | ---: | ---: | --- |
+| $381.06 | $1,400.00 | 1,637.02 ms | 4,500 ms | `model` · 27.6% |
+
+**Critical path**
+
+`client` → `gateway` → `identity` → `stream` → `redact` → `data` → `graph` → `search` → `app` → `tool` → `model` → `reconcile` → `guard` → `approval` → `audit` → `monitor`
+
+<details>
+<summary>Directed flow and component estimates · 18 components · 23 dependencies</summary>
+
+| ID | Component | Service or profile | Waits for | Use | 30 days | Time (ms) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `client` | Request source | 800 / day | Start | 1.4% | $0.00 | 30.04 |
+| `gateway` | API gateway | API Management | `client` | 3.0% | $35.65 | 15.05 |
+| `identity` | Purpose & access | Microsoft Entra ID | `gateway` | 2.0% | $15.80 | 12.02 |
+| `stream` | Ordered event log | Stream Analytics | `identity` | 0.9% | $5.43 | 6.01 |
+| `redact` | Sensitive data filter | AI Language | `stream` | 1.7% | $2.65 | 7.01 |
+| `data` | Lineage and erasure receipts | Azure Storage | `redact` | 25.0% | $30.18 | 62.00 |
+| `graph` | Relationship graph | Cosmos DB | `data` | 5.0% | $6.94 | 20.89 |
+| `embed` | Embedding encoder | Azure OpenAI | `data` | 1.7% | $4.86 | 15.03 |
+| `search` | Path search | AI Search | `graph`, `embed` | 1.5% | $3.43 | 8.01 |
+| `app` | Task planner | Container Apps | `search` | 15.0% | $84.00 | 35.62 |
+| `tool` | Read-only tools | Logic Apps | `app`, `data` | 1.9% | $2.56 | 16.03 |
+| `model` | LLM inference | GPT-4o mini | `tool` | 27.6% | $165.89 | 1,373.09 |
+| `reconcile` | Result reconciliation | Data Factory | `model`, `data` | 1.5% | $2.22 | 6.01 |
+| `guard` | Guardrails | Content Safety | `reconcile` | 6.8% | $3.89 | 28.20 |
+| `approval` | Human approval | Logic Apps | `guard`, `identity` | 1.7% | $2.18 | 8.01 |
+| `notify` | Operations alert | Event Grid | `reconcile` | 1.4% | $1.13 | 4.01 |
+| `audit` | Audit trail | Blob Storage | `approval`, `identity` | 0.9% | $1.17 | 3.00 |
+| `monitor` | Monitoring | Azure Monitor | `audit`, `notify` | 2.7% | $13.08 | 6.02 |
+
+</details>
+
+- **Synthetic inputs.** `destination` takes `index`, `replica`, `archive`. `pending_receipts` ranges from 0 to 5.
+- **Sample record.** `{"example":"SIM-1-73220","destination":"index","pending_receipts":4,"authorized":true}`
+- **Evaluation.** Outstanding destinations · `pending_receipts ≥ 1`. Keep the case open and ask the privacy lead to verify missing receipts.
+- **FinOps.** `graph` · Relationship expansions / request × 3. 648,000 monthly units × $3.00 per million + $5.00 fixed = $6.94.
+- **Monitoring.** `stream` · Ordered event log p95 for closure recommendation · Alert above 675 ms.
+- **Acceptance exercise.** Replay a duplicate receipt while a downstream system is offline. Keep the request open until every unique destination is accounted for.
+- **Business target.** Every closure accounts for all in-scope copies and every legal exception has an owner.
+
+### 106 Wildfire relief supply planning
+
+[Studio](http://localhost:3000/#/studio/relief-depot) · [Brief](http://localhost:3000/#/studio/relief-depot/brief) · [Walkthrough](http://localhost:3000/#/studio/relief-depot/build) · [Data](http://localhost:3000/#/lab/relief-depot/data) · [Evals](http://localhost:3000/#/lab/relief-depot/evals) · [Observability](http://localhost:3000/#/lab/relief-depot/observe) · [FinOps](http://localhost:3000/#/lab/relief-depot/cost) · [Back to index](#scenario-index)
+
+Help relief staff prepare a supply order proposal from live depot inventory and shelter requests during a wildfire. Require dispatcher approval for every transfer.
+
+**Azure · GPT-4o mini · Advanced**
+
+180 daily users or producers × 28 requests each. The design uses 1 service replica and 1 quota unit. Modeled peak demand reaches 1.05 requests per second.
+
+| 30-day spend | Budget | Modeled p95 | Target | Highest utilization |
+| ---: | ---: | ---: | ---: | --- |
+| $313.72 | $1,350.00 | 1,597.97 ms | 5,500 ms | `model` · 19.3% |
+
+**Critical path**
+
+`client` → `gateway` → `identity` → `stream` → `data` → `enrich` → `rules` → `app` → `tool` → `model` → `guard` → `approval` → `ledger` → `audit` → `monitor`
+
+<details>
+<summary>Directed flow and component estimates · 16 components · 22 dependencies</summary>
+
+| ID | Component | Service or profile | Waits for | Use | 30 days | Time (ms) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `client` | Request source | 180 / day | Start | 1.0% | $0.00 | 30.03 |
+| `gateway` | API gateway | API Management | `client` | 2.1% | $35.45 | 15.03 |
+| `identity` | Identity | Microsoft Entra ID | `gateway` | 1.4% | $15.18 | 12.02 |
+| `stream` | Ordered event log | Stream Analytics | `identity` | 0.7% | $5.30 | 6.00 |
+| `data` | Depot stock and shelter requests | Azure Storage | `stream` | 17.5% | $28.63 | 61.27 |
+| `enrich` | Live context | Functions | `data`, `identity` | 1.1% | $2.21 | 8.01 |
+| `rules` | Policy checks | Functions | `enrich`, `identity` | 0.7% | $1.09 | 2.00 |
+| `app` | Task planner | Container Apps | `rules` | 10.5% | $84.00 | 35.41 |
+| `tool` | Bounded tool calls | Logic Apps | `app`, `data` | 2.6% | $2.79 | 22.69 |
+| `model` | LLM inference | GPT-4o mini | `tool` | 19.3% | $116.12 | 1,354.34 |
+| `guard` | Guardrails | Content Safety | `model` | 4.8% | $2.72 | 28.14 |
+| `approval` | Human approval | Logic Apps | `guard`, `identity` | 0.7% | $2.08 | 8.01 |
+| `notify` | Notification | Event Grid | `approval` | 1.0% | $1.09 | 4.00 |
+| `ledger` | Usage accounting | Azure SQL | `approval` | 1.2% | $3.18 | 6.01 |
+| `audit` | Audit trail | Blob Storage | `approval`, `identity`, `ledger` | 0.7% | $1.12 | 3.00 |
+| `monitor` | Monitoring | Azure Monitor | `audit`, `notify` | 1.9% | $12.76 | 6.01 |
+
+</details>
+
+- **Synthetic inputs.** `supply` takes `water`, `blankets`, `lighting`. `snapshot_age_min` ranges from 0 to 30.
+- **Sample record.** `{"example":"SIM-1-67128","supply":"lighting","snapshot_age_min":18,"authorized":true}`
+- **Evaluation.** Stale depot count · `snapshot_age_min ≥ 15`. Refresh the stock snapshot and ask the depot lead to confirm available units.
+- **FinOps.** `tool` · External tool calls / request × 2. 302,400 monthly units × $2.60 per million + $2.00 fixed = $2.79.
+- **Monitoring.** `tool` · Bounded tool calls p95 for draft supply allocation · Alert above 1,650 ms.
+- **Acceptance exercise.** Reserve the last pallet elsewhere after the proposal. Recheck availability at approval and surface the shortfall instead of issuing a duplicate.
+- **Business target.** No approved allocation exceeds available stock and every request has a timestamp and owner.
+
+### 107 Semiconductor wafer yield drift
+
+[Studio](http://localhost:3000/#/studio/wafer-yield) · [Brief](http://localhost:3000/#/studio/wafer-yield/brief) · [Walkthrough](http://localhost:3000/#/studio/wafer-yield/build) · [Data](http://localhost:3000/#/lab/wafer-yield/data) · [Evals](http://localhost:3000/#/lab/wafer-yield/evals) · [Observability](http://localhost:3000/#/lab/wafer-yield/observe) · [FinOps](http://localhost:3000/#/lab/wafer-yield/cost) · [Back to index](#scenario-index)
+
+Detect changes in wafer yield after an equipment recipe revision. Compare live sensor windows to a qualified reference lot and flag outliers for process engineers.
+
+**Azure · XGBoost · Advanced**
+
+620 daily users or producers × 75 requests each. The design uses 1 service replica and 1 quota unit. Modeled peak demand reaches 4.84 requests per second.
+
+| 30-day spend | Budget | Modeled p95 | Target | Highest utilization |
+| ---: | ---: | ---: | ---: | --- |
+| $250.33 | $1,400.00 | 53.79 ms | 360 ms | `app` · 48.4% |
+
+**Critical path**
+
+`client` → `identity` → `stream` → `data` → `feature` → `app` → `model` → `reconcile` → `rules` → `evaluate` → `guard` → `monitor`
+
+<details>
+<summary>Directed flow and component estimates · 14 components · 17 dependencies</summary>
+
+| ID | Component | Service or profile | Waits for | Use | 30 days | Time (ms) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `client` | Edge producer | 620 / day | Start | 4.4% | $0.00 | 4.52 |
+| `identity` | Identity | Microsoft Entra ID | `client` | 6.5% | $15.62 | 1.81 |
+| `stream` | Ordered event log | Stream Analytics | `identity` | 3.0% | $7.79 | 0.90 |
+| `data` | Lot measurements and recipe IDs | Azure ML | `stream` | 26.9% | $36.16 | 3.11 |
+| `feature` | Feature service | Azure ML | `data` | 4.0% | $4.67 | 0.90 |
+| `training` | Training pipeline | Azure ML | `feature` | 0.1% | $10.25 | 0.42 |
+| `app` | Scoring service | Container Apps | `feature` | 48.4% | $84.00 | 5.74 |
+| `model` | ML endpoint | XGBoost | `app`, `training` | 20.2% | $33.48 | 28.71 |
+| `reconcile` | Result reconciliation | Data Factory | `model`, `data` | 4.8% | $3.40 | 0.90 |
+| `rules` | Decision thresholds | Functions | `reconcile` | 3.0% | $1.84 | 0.30 |
+| `evaluate` | Quality evaluation | AI Foundry | `rules`, `data` | 6.1% | $7.19 | 1.66 |
+| `guard` | Guardrails | Content Safety | `evaluate` | 22.0% | $25.11 | 4.32 |
+| `notify` | Operations alert | Event Grid | `evaluate` | 4.4% | $1.84 | 0.60 |
+| `monitor` | Monitoring | Azure Monitor | `guard`, `notify` | 8.8% | $18.98 | 0.91 |
+
+</details>
+
+- **Synthetic inputs.** `chamber` takes `etch`, `coat`, `clean`. `yield_drop_bps` ranges from 0 to 450.
+- **Sample record.** `{"example":"SIM-1-63316","chamber":"clean","yield_drop_bps":80,"authorized":true}`
+- **Evaluation.** Yield shift · `yield_drop_bps ≥ 300`. Ask a process engineer to examine the chamber after a drop of 300 basis points.
+- **FinOps.** `training` · Amortized training jobs / request × 0.02. 27,900 monthly units × $9.00 per million + $10.00 fixed = $10.25.
+- **Monitoring.** `model` · ML endpoint p95 for drift warning · Alert above 234 ms.
+- **Acceptance exercise.** Shift one chamber while keeping the plant average stable. Require an alert for the affected recipe and no alert for the control chamber.
+- **Business target.** Detect at least 95% of confirmed excursions with fewer than two false alarms per hundred stable lots.
+
+### 108 Streetlight repair prioritization
+
+[Studio](http://localhost:3000/#/studio/streetlights) · [Brief](http://localhost:3000/#/studio/streetlights/brief) · [Walkthrough](http://localhost:3000/#/studio/streetlights/build) · [Data](http://localhost:3000/#/lab/streetlights/data) · [Evals](http://localhost:3000/#/lab/streetlights/evals) · [Observability](http://localhost:3000/#/lab/streetlights/observe) · [FinOps](http://localhost:3000/#/lab/streetlights/cost) · [Back to index](#scenario-index)
+
+Predict streetlight repairs from nightly heartbeat gaps, recent maintenance and weather. Separate a district telemetry outage from individual lamp failures.
+
+**Azure · XGBoost · Intermediate**
+
+2,800 daily users or producers × 18 requests each. The design uses 1 service replica and 1 quota unit. Modeled peak demand reaches 5.25 requests per second.
+
+| 30-day spend | Budget | Modeled p95 | Target | Highest utilization |
+| ---: | ---: | ---: | ---: | --- |
+| $314.75 | $1,550.00 | 58.83 ms | 850 ms | `app` · 52.5% |
+
+**Critical path**
+
+`client` → `gateway` → `identity` → `batch` → `data` → `rerank` → `enrich` → `feature` → `app` → `model` → `forecast` → `guard` → `archive` → `monitor`
+
+<details>
+<summary>Directed flow and component estimates · 17 components · 22 dependencies</summary>
+
+| ID | Component | Service or profile | Waits for | Use | 30 days | Time (ms) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `client` | Request source | 2,800 / day | Start | 4.8% | $0.00 | 4.52 |
+| `gateway` | API gateway | API Management | `client` | 10.5% | $39.54 | 2.28 |
+| `identity` | Identity | Microsoft Entra ID | `gateway` | 7.0% | $17.80 | 1.81 |
+| `batch` | Job scheduler | Azure Batch | `identity` | 4.4% | $5.12 | 1.05 |
+| `stream` | Event windows | Stream Analytics | `identity` | 3.3% | $8.02 | 0.90 |
+| `data` | Lamp heartbeat history | Azure ML | `stream`, `batch` | 29.2% | $37.10 | 3.12 |
+| `rerank` | Candidate ranking | AI Search | `data` | 5.3% | $7.54 | 1.81 |
+| `enrich` | Session history | Functions | `rerank`, `identity` | 5.3% | $4.12 | 1.21 |
+| `feature` | Windowed features | Azure ML | `enrich` | 4.4% | $4.81 | 0.90 |
+| `training` | Training pipeline | Azure ML | `feature` | 0.2% | $10.27 | 0.42 |
+| `app` | Scoring service | Container Apps | `feature` | 52.5% | $84.00 | 5.83 |
+| `model` | ML endpoint | XGBoost | `app`, `training` | 21.9% | $36.29 | 28.78 |
+| `forecast` | Forecast intervals | Azure ML | `model`, `feature` | 6.6% | $8.54 | 1.66 |
+| `guard` | Guardrails | Content Safety | `forecast` | 23.9% | $27.22 | 4.33 |
+| `notify` | Operations alert | Event Grid | `forecast` | 4.8% | $1.91 | 0.60 |
+| `archive` | Revision archive | Blob Archive | `guard`, `data` | 4.4% | $2.91 | 0.60 |
+| `monitor` | Monitoring | Azure Monitor | `archive`, `notify` | 9.5% | $19.56 | 0.91 |
+
+</details>
+
+- **Synthetic inputs.** `fixture` takes `road`, `path`, `square`. `silent_hours` ranges from 0 to 18.
+- **Sample record.** `{"example":"SIM-1-83683","fixture":"road","silent_hours":18,"authorized":true}`
+- **Evaluation.** Extended signal gap · `silent_hours ≥ 6`. Check the shared relay before recommending a fixture inspection.
+- **FinOps.** `training` · Amortized training jobs / request × 0.02. 30,240 monthly units × $9.00 per million + $10.00 fixed = $10.27.
+- **Monitoring.** `stream` · Event windows p95 for inspection shortlist · Alert above 128 ms.
+- **Acceptance exercise.** Silence a relay and one independent lamp. Report the shared outage once and retain the separate inspection candidate.
+- **Business target.** At least 85% of recommended inspections identify a fault and each district receives a weekly coverage report.
+
+### 109 Accessible diagram descriptions
+
+[Studio](http://localhost:3000/#/studio/accessible-diagrams) · [Brief](http://localhost:3000/#/studio/accessible-diagrams/brief) · [Walkthrough](http://localhost:3000/#/studio/accessible-diagrams/build) · [Data](http://localhost:3000/#/lab/accessible-diagrams/data) · [Evals](http://localhost:3000/#/lab/accessible-diagrams/evals) · [Observability](http://localhost:3000/#/lab/accessible-diagrams/observe) · [FinOps](http://localhost:3000/#/lab/accessible-diagrams/cost) · [Back to index](#scenario-index)
+
+Draft short and long descriptions for scanned textbook charts. Compare image labels to the source table and ask a specialist to review differences before publication.
+
+**Azure · GPT-4o mini · Intermediate**
+
+330 daily users or producers × 27 requests each. The design uses 1 service replica and 1 quota unit. Modeled peak demand reaches 1.24 requests per second.
+
+| 30-day spend | Budget | Modeled p95 | Target | Highest utilization |
+| ---: | ---: | ---: | ---: | --- |
+| $321.38 | $1,300.00 | 784.62 ms | 3,900 ms | `model` · 15.7% |
+
+**Critical path**
+
+`client` → `gateway` → `identity` → `ingest` → `ocr` → `transform` → `data` → `reconcile` → `app` → `model` → `guard` → `approval` → `delivery` → `monitor`
+
+<details>
+<summary>Directed flow and component estimates · 14 components · 14 dependencies</summary>
+
+| ID | Component | Service or profile | Waits for | Use | 30 days | Time (ms) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `client` | Request source | 330 / day | Start | 1.1% | $0.00 | 30.03 |
+| `gateway` | API gateway | API Management | `client` | 2.5% | $35.80 | 15.04 |
+| `identity` | Identity | Microsoft Entra ID | `gateway` | 1.7% | $15.33 | 12.02 |
+| `ingest` | Media intake | Event Hubs | `identity` | 1.0% | $2.27 | 3.00 |
+| `ocr` | Layout & OCR | Document Intel | `ingest` | 2.8% | $8.81 | 34.04 |
+| `transform` | Frame processing | Data Factory | `ocr` | 1.2% | $3.32 | 7.01 |
+| `data` | Chart images and source tables | Azure Storage | `transform` | 13.8% | $29.28 | 40.64 |
+| `reconcile` | Source reconciliation | Data Factory | `data` | 1.2% | $2.27 | 6.01 |
+| `app` | Workflow | Container Apps | `reconcile` | 12.4% | $84.00 | 35.49 |
+| `model` | LLM inference | GPT-4o mini | `app` | 15.7% | $118.68 | 554.14 |
+| `guard` | Guardrails | Content Safety | `model` | 5.6% | $4.81 | 28.17 |
+| `approval` | Human approval | Logic Apps | `guard`, `identity` | 1.2% | $2.20 | 8.01 |
+| `delivery` | Accessible chart description | Event Grid | `approval` | 1.0% | $1.27 | 5.01 |
+| `monitor` | Monitoring | Azure Monitor | `delivery` | 2.3% | $13.34 | 6.01 |
+
+</details>
+
+- **Synthetic inputs.** `chart` takes `bar`, `line`, `scatter`. `unreadable_labels` ranges from 0 to 3.
+- **Sample record.** `{"example":"SIM-1-59541","chart":"line","unreadable_labels":1,"authorized":true}`
+- **Evaluation.** Unresolved labels · `unreadable_labels ≥ 1`. Have an accessibility editor verify unclear axis or legend text.
+- **FinOps.** `ocr` · Scanned pages / request × 2. 534,600 monthly units × $9.00 per million + $4.00 fixed = $8.81.
+- **Monitoring.** `ocr` · Layout & OCR p95 for accessible chart description · Alert above 975 ms.
+- **Acceptance exercise.** Use a chart with a reversed vertical scale and a negative value. Verify both appear correctly in the long description.
+- **Business target.** All axis units and trend directions match the source in the reviewed sample.
+
+### 110 Maritime shift handover
+
+[Studio](http://localhost:3000/#/studio/marine-handover) · [Brief](http://localhost:3000/#/studio/marine-handover/brief) · [Walkthrough](http://localhost:3000/#/studio/marine-handover/build) · [Data](http://localhost:3000/#/lab/marine-handover/data) · [Evals](http://localhost:3000/#/lab/marine-handover/evals) · [Observability](http://localhost:3000/#/lab/marine-handover/observe) · [FinOps](http://localhost:3000/#/lab/marine-handover/cost) · [Back to index](#scenario-index)
+
+Align authorized voice recordings and equipment images with a vessel log. Draft a time-ordered handover for the incoming officer and mark uncertain timestamps.
+
+**Azure · GPT-4o mini · Advanced**
+
+650 daily users or producers × 8 requests each. The design uses 1 service replica and 1 quota unit. Modeled peak demand reaches 0.72 requests per second.
+
+| 30-day spend | Budget | Modeled p95 | Target | Highest utilization |
+| ---: | ---: | ---: | ---: | --- |
+| $275.77 | $1,200.00 | 806.71 ms | 4,200 ms | `model` · 9.2% |
+
+**Critical path**
+
+`client` → `gateway` → `identity` → `batch` → `queue` → `transcribe` → `transform` → `data` → `app` → `model` → `rules` → `evaluate` → `guard` → `approval` → `delivery` → `audit` → `monitor`
+
+<details>
+<summary>Directed flow and component estimates · 18 components · 21 dependencies</summary>
+
+| ID | Component | Service or profile | Waits for | Use | 30 days | Time (ms) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `client` | Request source | 650 / day | Start | 0.7% | $0.00 | 30.02 |
+| `gateway` | API gateway | API Management | `client` | 1.4% | $35.47 | 15.02 |
+| `identity` | Identity | Microsoft Entra ID | `gateway` | 1.0% | $15.65 | 12.01 |
+| `batch` | Job scheduler | Azure Batch | `identity` | 0.6% | $3.22 | 7.00 |
+| `ingest` | Media intake | Event Hubs | `identity` | 0.6% | $2.16 | 3.00 |
+| `queue` | Durable work queue | Service Bus | `ingest`, `batch` | 0.5% | $1.06 | 4.00 |
+| `transcribe` | Speech recognition | AI Speech | `queue` | 2.4% | $9.74 | 43.41 |
+| `transform` | Frame processing | Data Factory | `transcribe` | 0.7% | $3.19 | 7.01 |
+| `data` | Voice notes and deck images | Azure Storage | `transform` | 8.0% | $27.50 | 40.35 |
+| `app` | Workflow | Container Apps | `data` | 7.2% | $84.00 | 35.27 |
+| `model` | LLM inference | GPT-4o mini | `app` | 9.2% | $69.26 | 549.49 |
+| `rules` | Output rules | Functions | `model` | 0.5% | $1.09 | 2.00 |
+| `evaluate` | Quality evaluation | AI Foundry | `rules`, `data` | 0.9% | $3.47 | 11.01 |
+| `guard` | Guardrails | Content Safety | `evaluate` | 3.3% | $2.81 | 28.10 |
+| `approval` | Human approval | Logic Apps | `guard`, `identity` | 0.6% | $2.09 | 8.00 |
+| `delivery` | Shift evidence timeline | Event Grid | `approval` | 0.6% | $1.16 | 5.00 |
+| `audit` | Audit trail | Blob Storage | `delivery`, `identity` | 0.5% | $1.12 | 3.00 |
+| `monitor` | Monitoring | Azure Monitor | `audit` | 1.3% | $12.78 | 6.01 |
+
+</details>
+
+- **Synthetic inputs.** `device` takes `recorder`, `camera`, `bridge`. `offset_seconds_abs` ranges from 0 to 150.
+- **Sample record.** `{"example":"SIM-1-28638","device":"recorder","offset_seconds_abs":74,"authorized":true}`
+- **Evaluation.** Device clock disagreement · `offset_seconds_abs ≥ 60`. Require the watch officer to confirm the offset before pairing the evidence.
+- **FinOps.** `transcribe` · Speech segments / request × 3. 468,000 monthly units × $8.00 per million + $6.00 fixed = $9.74.
+- **Monitoring.** `transcribe` · Speech recognition p95 for shift evidence timeline · Alert above 1,176 ms.
+- **Acceptance exercise.** Move the camera clock two minutes forward across midnight. Keep the pair unresolved until the officer confirms the offset.
+- **Business target.** Every handover item links to a source timestamp and all unresolved time discrepancies receive review.
+
+### 111 Research grant feedback drafting
+
+[Studio](http://localhost:3000/#/studio/grant-feedback) · [Brief](http://localhost:3000/#/studio/grant-feedback/brief) · [Walkthrough](http://localhost:3000/#/studio/grant-feedback/build) · [Data](http://localhost:3000/#/lab/grant-feedback/data) · [Evals](http://localhost:3000/#/lab/grant-feedback/evals) · [Observability](http://localhost:3000/#/lab/grant-feedback/observe) · [FinOps](http://localhost:3000/#/lab/grant-feedback/cost) · [Back to index](#scenario-index)
+
+Draft applicant feedback from confidential panel comments and approved rubric scores. Preserve disagreements and remove reviewer identities before release.
+
+**Azure · GPT-4o mini · Intermediate**
+
+460 daily users or producers × 11 requests each. The design uses 1 service replica and 1 quota unit. Modeled peak demand reaches 0.88 requests per second.
+
+| 30-day spend | Budget | Modeled p95 | Target | Highest utilization |
+| ---: | ---: | ---: | ---: | --- |
+| $314.69 | $1,100.00 | 1,623.07 ms | 5,200 ms | `model` · 10.4% |
+
+**Critical path**
+
+`client` → `gateway` → `identity` → `redact` → `data` → `embed` → `vector` → `search` → `rules` → `app` → `model` → `guard` → `approval` → `audit` → `monitor`
+
+<details>
+<summary>Directed flow and component estimates · 18 components · 23 dependencies</summary>
+
+| ID | Component | Service or profile | Waits for | Use | 30 days | Time (ms) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `client` | Request source | 460 / day | Start | 0.8% | $0.00 | 30.02 |
+| `gateway` | API gateway | API Management | `client` | 1.8% | $35.46 | 15.03 |
+| `identity` | Purpose & access | Microsoft Entra ID | `gateway` | 1.2% | $15.46 | 12.01 |
+| `cache` | Scoped cache | Azure Redis | `identity` | 1.4% | $14.30 | 4.01 |
+| `redact` | Sensitive data filter | AI Language | `identity` | 1.0% | $2.46 | 7.01 |
+| `data` | Panel notes and rubric | Azure Storage | `redact` | 4.6% | $26.15 | 20.10 |
+| `embed` | Embedding encoder | Azure OpenAI | `data` | 0.9% | $4.58 | 15.01 |
+| `vector` | Vector store | AI Search | `embed` | 0.7% | $4.36 | 9.01 |
+| `index` | Field index | AI Search | `data` | 0.8% | $3.26 | 6.01 |
+| `search` | Hybrid search | AI Search | `vector`, `index` | 0.8% | $3.29 | 8.01 |
+| `registry` | Version registry | Azure ML | `search` | 0.6% | $2.09 | 3.00 |
+| `rules` | Policy checks | Functions | `search`, `identity` | 0.5% | $1.09 | 2.00 |
+| `app` | Query orchestration | Container Apps | `rules`, `cache` | 8.8% | $84.00 | 35.34 |
+| `model` | LLM inference | GPT-4o mini | `app`, `registry` | 10.4% | $99.50 | 1,424.40 |
+| `guard` | Guardrails | Content Safety | `model` | 4.0% | $2.73 | 28.12 |
+| `approval` | Human approval | Logic Apps | `guard`, `identity` | 0.6% | $2.08 | 8.00 |
+| `audit` | Audit trail | Blob Storage | `approval`, `identity` | 0.5% | $1.12 | 3.00 |
+| `monitor` | Monitoring | Azure Monitor | `audit` | 1.6% | $12.76 | 6.01 |
+
+</details>
+
+- **Synthetic inputs.** `criterion` takes `scope`, `methods`, `impact`. `score_spread` ranges from 0 to 5.
+- **Sample record.** `{"example":"SIM-1-51146","criterion":"methods","score_spread":1,"authorized":true}`
+- **Evaluation.** Panel score spread · `score_spread ≥ 3`. Ask the chair to verify that dissenting views survived the draft.
+- **FinOps.** `vector` · Vector queries / request × 1. 144,210 monthly units × $2.50 per million + $4.00 fixed = $4.36.
+- **Monitoring.** `vector` · Vector store p95 for applicant feedback draft · Alert above 832 ms.
+- **Acceptance exercise.** Include conflicting scores and a distinctive affiliation in the notes. Preserve the disagreement while withholding the affiliation.
+- **Business target.** Every released observation maps to the rubric and no reviewer identity appears in the draft.
+
+### 112 Product recall notice drafting
+
+[Studio](http://localhost:3000/#/studio/recall-notice) · [Brief](http://localhost:3000/#/studio/recall-notice/brief) · [Walkthrough](http://localhost:3000/#/studio/recall-notice/build) · [Data](http://localhost:3000/#/lab/recall-notice/data) · [Evals](http://localhost:3000/#/lab/recall-notice/evals) · [Observability](http://localhost:3000/#/lab/recall-notice/observe) · [FinOps](http://localhost:3000/#/lab/recall-notice/cost) · [Back to index](#scenario-index)
+
+Draft multilingual recall notices from approved batch identifiers and a signed remedy. Verify regional wording and route exceptions to a human editor before any channel release.
+
+**Azure · GPT-4o mini · Advanced**
+
+120 daily users or producers × 16 requests each. The design uses 1 service replica and 1 quota unit. Modeled peak demand reaches 0.33 requests per second.
+
+| 30-day spend | Budget | Modeled p95 | Target | Highest utilization |
+| ---: | ---: | ---: | ---: | --- |
+| $237.26 | $1,150.00 | 1,590.53 ms | 5,100 ms | `model` · 4.0% |
+
+**Critical path**
+
+`client` → `gateway` → `identity` → `batch` → `data` → `app` → `router` → `model` → `reconcile` → `guard` → `approval` → `notify` → `monitor`
+
+<details>
+<summary>Directed flow and component estimates · 15 components · 19 dependencies</summary>
+
+| ID | Component | Service or profile | Waits for | Use | 30 days | Time (ms) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| `client` | Request source | 120 / day | Start | 0.3% | $0.00 | 30.01 |
+| `gateway` | API gateway | API Management | `client` | 0.7% | $35.17 | 15.01 |
+| `identity` | Identity | Microsoft Entra ID | `gateway` | 0.4% | $15.12 | 12.01 |
+| `cache` | Scoped cache | Azure Redis | `identity` | 0.5% | $14.12 | 4.00 |
+| `batch` | Job scheduler | Azure Batch | `identity` | 0.3% | $3.08 | 7.00 |
+| `data` | Approved recall register | Azure Storage | `batch` | 1.8% | $25.44 | 20.04 |
+| `registry` | Version registry | Azure ML | `data` | 0.2% | $2.03 | 3.00 |
+| `app` | Workflow | Container Apps | `data`, `cache` | 3.3% | $84.00 | 35.12 |
+| `router` | Model selection | API Management | `app` | 0.2% | $2.05 | 3.00 |
+| `model` | LLM inference | GPT-4o mini | `router`, `registry` | 4.0% | $37.76 | 1,413.80 |
+| `reconcile` | Result reconciliation | Data Factory | `model`, `data` | 0.6% | $2.11 | 8.49 |
+| `guard` | Guardrails | Content Safety | `reconcile` | 1.5% | $1.04 | 28.04 |
+| `approval` | Human approval | Logic Apps | `guard`, `identity` | 0.1% | $2.02 | 8.00 |
+| `notify` | Notification | Event Grid | `approval` | 0.3% | $1.03 | 4.00 |
+| `monitor` | Monitoring | Azure Monitor | `approval`, `notify` | 0.6% | $12.29 | 6.00 |
+
+</details>
+
+- **Synthetic inputs.** `lot_check` takes `matched`, `mismatch`, `verified`. `affected_lots` ranges from 1 to 24.
+- **Sample record.** `{"example":"SIM-1-57981","lot_check":"mismatch","affected_lots":23,"authorized":true}`
+- **Evaluation.** Lot identifier mismatch · `lot_check = mismatch`. Withhold the draft and verify every lot against the signed recall register.
+- **FinOps.** `reconcile` · Matched records / request × 2. 109,440 monthly units × $1.00 per million + $2.00 fixed = $2.11.
+- **Monitoring.** `reconcile` · Result reconciliation p95 for regional notice drafts · Alert above 918 ms.
+- **Acceptance exercise.** Supply two nonconsecutive lots with a shared prefix. Verify exact identifiers and exclude the lot in between in every language.
+- **Business target.** All affected lots and remedy instructions are preserved across every reviewed locale.
 
 ## Regenerate the inventory
 

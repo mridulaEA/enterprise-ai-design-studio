@@ -1,5 +1,6 @@
 // Keep the trace schema closed. Never pass raw requests, responses, exceptions or model text here.
 import { randomBytes } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 function rate(value) {
   if (!/^\d{1,7}(?:\.\d{1,12})?$/.test(value ?? '')) return null
@@ -45,7 +46,17 @@ const nano = (ms) => String(BigInt(ms) * 1000000n)
 const id = (n) => randomBytes(n).toString('hex')
 const stringAttr = (key, stringValue) => ({ key, value: { stringValue } })
 
-async function publish(spans) {
+const retryable = new Set([429, 502, 503, 504])
+const exportBudgetMs = 2000
+
+function retryDelay(value) {
+  if (value && /^\d+$/.test(value)) return Number(value) * 1000
+  const date = value?.endsWith('GMT') ? Date.parse(value) : NaN
+  if (Number.isFinite(date)) return Math.max(0, date - Date.now())
+  return 100 + Math.floor(Math.random() * 100)
+}
+
+async function publish(spans, callerSignal) {
   if (!process.env.FORMA_OTLP_TRACES_URL) return 'disabled'
   try {
     const url = new URL(process.env.FORMA_OTLP_TRACES_URL)
@@ -59,10 +70,13 @@ async function publish(spans) {
     )
       return 'failed'
     const token = process.env.FORMA_OTLP_TOKEN?.trim()
-    const response = await fetch(url, {
+    const deadline = performance.now() + exportBudgetMs
+    const timeout = AbortSignal.timeout(exportBudgetMs)
+    const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout
+    const request = {
       method: 'POST',
       redirect: 'error',
-      signal: AbortSignal.timeout(2000),
+      signal,
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
@@ -75,7 +89,18 @@ async function publish(spans) {
           },
         ],
       }),
-    })
+    }
+    // Replay the same spans once only on an explicit transient response. A transport
+    // error leaves acceptance unknown, and partial success must never be replayed.
+    let response = await fetch(url, request)
+    if (retryable.has(response.status)) {
+      const delay = retryDelay(response.headers.get('retry-after'))
+      await response.body?.cancel()
+      if (signal.aborted || performance.now() + delay >= deadline) return 'failed'
+      await sleep(delay, undefined, { signal })
+      if (signal.aborted || performance.now() >= deadline) return 'failed'
+      response = await fetch(url, request)
+    }
     if (!response.ok) {
       await response.body?.cancel()
       return 'failed'
@@ -93,7 +118,7 @@ async function publish(spans) {
   }
 }
 
-export function beginRun(operation, emit) {
+export function beginRun(operation, emit, callerSignal) {
   const traceId = id(16),
     rootId = id(8),
     start = Date.now()
@@ -161,7 +186,7 @@ export function beginRun(operation, emit) {
           attributes,
         }
       })
-      const delivery = await publish([root, ...spans])
+      const delivery = await publish([root, ...spans], callerSignal)
       return {
         operation,
         traceId,

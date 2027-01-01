@@ -1,5 +1,8 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { scenarios } from '../src/catalog'
+import { fresh } from '../src/design'
+import type { Custom } from '../src/custom'
 
 const entry = '/#/lab/knowledge'
 
@@ -16,6 +19,20 @@ async function exportFile(page: Page, name: string) {
     page.getByRole('button', { name, exact: true }).click(),
   ])
   return readFile(await file.path(), 'utf8')
+}
+
+async function quotesFromCsv(page: Page) {
+  const csv = await exportFile(page, 'Export CSV')
+  const [headers, ...data] = csv
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.slice(1, -1).split('","'))
+  expect(data).toHaveLength(5)
+  expect(new Set(headers).size).toBe(headers.length)
+  return data.map((values) => {
+    expect(values).toHaveLength(headers.length)
+    return Object.fromEntries(headers.map((key, i) => [key, values[i]]))
+  })
 }
 
 test('simulate a repeatable sample, page and filter its records, then inspect the selected trace', async ({
@@ -126,16 +143,7 @@ test('FinOps reprices five deployments, applies and undoes savings, and exports 
   await expect(summary).toContainText('$778.08')
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(summary).toContainText('$830.80')
-  const csv = await exportFile(page, 'Export CSV')
-  const [headers, ...data] = csv
-    .trim()
-    .split(/\r?\n/)
-    .map((line) => line.slice(1, -1).split('","'))
-  expect(data).toHaveLength(5)
-  const quotes = data.map((values) => {
-    expect(values).toHaveLength(headers.length)
-    return Object.fromEntries(headers.map((key, i) => [key, values[i]]))
-  })
+  const quotes = await quotesFromCsv(page)
   expect(quotes.map((row) => row.deployment).sort()).toEqual([
     'AWS',
     'Azure',
@@ -148,6 +156,86 @@ test('FinOps reprices five deployments, applies and undoes savings, and exports 
   expect(current.deployment).toBe('Azure')
   expect(Number(current.monthly_usd)).toBe(830.8)
   expect(Number(current.usd_per_1000_successes)).toBeCloseTo(830.8 / 1500, 7)
+  await expect(page.locator('.finops')).toContainText('Synthetic rates (workshop-usd-v1)')
+  expect(current).toMatchObject({
+    rate_basis: 'synthetic',
+    rate_card: 'workshop-usd-v1',
+    period_days: '30',
+    model_rate_source: 'src/engine.ts#models',
+    input_usd_per_million_tokens: '0.15',
+    output_usd_per_million_tokens: '0.6',
+    usd_per_million_predictions: '',
+    driver_label: 'Vector queries / request',
+    driver_rate_source: 'src/architecture.ts#operations',
+    service_factor_source: 'src/engine.ts#providerFactors',
+    driver_usd_per_million_units: '2.5',
+    driver_fixed_usd_30d: '8',
+  })
+  for (const row of quotes) {
+    const variable = (Number(row.monthly_units) * Number(row.driver_usd_per_million_units)) / 1e6
+    expect(variable + Number(row.driver_fixed_usd_30d)).toBeCloseTo(
+      Number(row[row.driver_node + '_usd']),
+      2,
+    )
+  }
+  await page.goto('/#/lab/quality/cost')
+  await expect(page.locator('.finops')).toContainText('$35.00 per million predictions')
+  expect((await quotesFromCsv(page))[0]).toMatchObject({
+    input_usd_per_million_tokens: '',
+    output_usd_per_million_tokens: '',
+    usd_per_million_predictions: '35',
+  })
+})
+
+test('FinOps quotes match applied prices when a provider change replaces the work driver', async ({
+  page,
+}) => {
+  // The private gateway takes the last slot on this 18-node plan, displacing the ledger.
+  const sample: Custom = {
+    ...scenarios.find((s) => s.id === 'knowledge')!,
+    family: 'Generative AI',
+    id: 'custom-testworkdriver',
+    title: 'Operations',
+    brief: 'Normalize a live queue of alerts for human review under a limit',
+    source: 'Weather',
+    action: 'Audit',
+    users: 50000,
+    requests: 5,
+    budget: 1000,
+    latency: 100,
+    origin: 'Local planner',
+    review: 'Synthetic test',
+  }
+  const draft = fresh(sample)
+  draft.config.failover = true
+  draft.config.driverUnits = 0.01
+  await page.addInitScript((d) => {
+    localStorage.setItem('forma-1:created', JSON.stringify([d.custom]))
+    localStorage.setItem('forma-1:draft:' + d.id, JSON.stringify(d))
+  }, draft)
+  await page.goto('/#/lab/' + sample.id + '/cost')
+  const units = page.getByRole('spinbutton', { name: 'Work units per call' })
+  await expect(units).toHaveValue('0.01')
+  const quotes = await quotesFromCsv(page)
+  expect(quotes.find((q) => q.deployment === 'AWS')).toMatchObject({
+    driver_node: 'ledger',
+    driver_units_source: 'override',
+    units_per_call: '0.01',
+  })
+  const hybrid = quotes.find((q) => q.deployment === 'Hybrid')!
+  expect(hybrid).toMatchObject({
+    driver_node: 'transform',
+    driver_units_source: 'local plan',
+    units_per_call: '1',
+  })
+  await page.getByRole('button', { name: 'Use Hybrid' }).click()
+  await expect(units).toHaveValue('1')
+  const applied = (await quotesFromCsv(page)).find((q) => q.current === 'true')!
+  expect(applied.deployment).toBe('Hybrid')
+  expect(applied.monthly_usd).toBe(hybrid.monthly_usd)
+  expect(applied.monthly_units).toBe(hybrid.monthly_units)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(units).toHaveValue('0.01')
 })
 
 test('changing industry keeps the lab tab and restores scenario-specific experiment settings', async ({
@@ -230,4 +318,35 @@ test('scenario rules, individual component outages and cost drivers can be exerc
   await expect(page.locator('.fo-summary')).toContainText('$836.80')
   await page.getByRole('button', { name: 'Use plan estimate' }).click()
   await expect(page.locator('.fo-summary')).toContainText('$830.80')
+})
+
+test('a workshop traces invalid records, repeats an outage and restores the same sample', async ({
+  page,
+}) => {
+  await page.goto('/#/lab/erasure-proof/evals')
+  await page.getByText('Results by check', { exact: true }).click()
+  const outcomes = page.getByRole('table', { name: 'Results by check' })
+  const invalid = outcomes.getByRole('row', { name: /Invalid input rejected/ })
+  await expect(invalid).toContainText('0 / 11')
+  await page.getByRole('switch', { name: 'Reject invalid inputs' }).check()
+  await expect(invalid).toContainText('11 / 11')
+  await expect(page.locator('.lab-status')).toHaveText('Checks passed')
+  await page.getByRole('link', { name: 'Observability' }).click()
+  const panel = page.getByRole('region', { name: 'Outage replay' })
+  await expect(panel).toContainText('receipt lookup')
+  await panel.getByRole('button', { name: 'Run outage' }).click()
+  await expect(page.getByLabel('Component outage')).toHaveValue('tool')
+  await expect(panel).toContainText('179 additional failures')
+  const run = JSON.parse(await exportFile(page, 'Run JSON'))
+  expect(run.outageComparison).toMatchObject({
+    node: 'tool',
+    additionalFailures: 179,
+    failuresWithoutOutage: 0,
+  })
+  await panel.getByRole('button', { name: /View REQ-/ }).click()
+  await expect(page.getByLabel('Trace ID')).toHaveValue(run.outageComparison.firstAffected)
+  await panel.getByRole('button', { name: 'Restore component' }).click()
+  await expect(page.getByLabel('Component outage')).toHaveValue('')
+  await expect(page.getByLabel('Seed')).toHaveValue('42')
+  await expect(page.locator('.lab-kpis')).toContainText('0 failed requests')
 })

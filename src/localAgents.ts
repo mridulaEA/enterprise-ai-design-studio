@@ -1,4 +1,5 @@
 import type { Blueprint } from '../blueprint.mjs'
+import { workshopFor } from './workshops'
 import { getSchema } from './records'
 import { scenarios, type Scenario } from './catalog'
 import type { Config } from './engine'
@@ -151,7 +152,7 @@ function architecture(s: Scenario, c: Config, r: Need) {
   const regulatedWrite = r.write && (r.tools || r.sensitive)
   const archival = /archiv|version|edition|records|documents?|retention|custody/.test(r.text)
   const comparison = /compar|match|verif|reconcil|merg|check|discrep|correction|balance/.test(r.text)
-  const publicService = /public|anonymous|visitor|shopper|passenger information/.test(r.text)
+  const publicService = /\bpublic\b|anonymous|visitor|shopper|passenger information/.test(r.text)
   const broadcast = /notif|warn|alert|email|dispatch|publish|channel|report|escalat|briefing/.test(r.text)
   const search = /search|discover|index|lookup|queries|find |locate|similar|matching|link/.test(r.text)
   const workflow = /workflow|order|task|submit|schedule|proposal|plan|job\b|worker|process|booking/.test(
@@ -292,9 +293,11 @@ function architecture(s: Scenario, c: Config, r: Need) {
   // Independent data preparation branches. For request-time enrichment, join
   // authoritative operational data after retrieval rather than embedding it.
   const linked = step('graph', 'Relationship graph', db)
-  const vectors = step('embed', 'Embedding encoder', db)
-  const vectorIndex = step('vector', 'Vector store', vectors)
   const mergeIndexes = !selected.has('search') && !selected.has('rerank')
+  // When the component cap removes every join, encode the graph context
+  // directly. Otherwise both branches remain independent until retrieval.
+  const vectors = step('embed', 'Embedding encoder', mergeIndexes && !selected.has('index') ? linked : db)
+  const vectorIndex = step('vector', 'Vector store', vectors)
   const keyword = step('index', 'Field index', db, ...(mergeIndexes ? [linked, vectorIndex] : []))
   const indexes = [linked, vectorIndex, keyword].filter((id) => id !== db)
   let context = mergeIndexes ? (indexes.at(-1) ?? db) : (indexes[0] ?? db)
@@ -468,7 +471,7 @@ export function localBlueprint(s: Scenario, c: Config): Blueprint {
   return {
     nodes,
     schema,
-    evaluation: evaluation(s, schema),
+    evaluation: workshopFor(s)?.rule ?? evaluation(s, schema),
     finops: { node, driver: driver + ' / request', units },
     monitoring: {
       node: focus,

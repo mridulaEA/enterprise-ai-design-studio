@@ -76,8 +76,8 @@ function checkBatch(rows: Rows, policy: Policy, label: string) {
   }
 }
 
-test('live routing payloads agree with synthetic lab expectations across 100 designs and five deployments', () => {
-  assert.equal(new Set(scenarios.map((s) => s.id)).size, 100)
+test('live routing payloads agree with synthetic lab expectations across all catalog designs and five deployments', () => {
+  assert.equal(new Set(scenarios.map((s) => s.id)).size, scenarios.length)
   assert.equal(new Set(providers).size, 5)
   const operators = new Set<string>()
   for (const s of scenarios) {

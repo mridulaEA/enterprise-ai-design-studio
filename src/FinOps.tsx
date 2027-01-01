@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Download, Undo2 } from 'lucide-react'
 import type { Scenario } from './catalog'
-import { simulate, models, type Config } from './engine'
+import { simulate, models, updateConfig, type Config } from './engine'
 import { details, download, fmt, providers, time } from './design'
 import './finops.css'
 
@@ -14,6 +14,10 @@ const money = (n: number) =>
 const delta = (n: number) => (Math.abs(n) < 0.005 ? '$0.00' : (n > 0 ? '+' : '−') + money(Math.abs(n)))
 const scale = (n: number) => n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 2 })
 const swatches = ['--accent', '--blue', '--green', '--amber', '--red', '--subtle', '--brand', '--muted']
+// Bump this ID when the workshop price tables or service factors change.
+const rateCard = 'workshop-usd-v1'
+// A generated driver name is untrusted spreadsheet text, even inside a quoted CSV cell.
+const driverLabel = (name: string) => (/^[=+@-]/.test(name.trimStart()) ? "'" + name : name)
 
 type Props = { s: Scenario; c: Config; set: (patch: Partial<Config>) => void }
 
@@ -21,11 +25,22 @@ export function FinOps({ s, c, set }: Props) {
   const [previous, remember] = useState<Config | null>(null)
   const [message, say] = useState('')
   const demand = c.users * c.requests * c.load * 30
+  const model = models.find((m) => m.name === c.model)!
+  // Preview the same transition the studio applies. A changed graph can drop
+  // the selected component or replace its driver with a different work unit.
+  const preview = (patch: Partial<Config>) => simulate(s, updateConfig(s, c, patch))
   const quotes = providers.map((provider) => {
-    const result = simulate(s, { ...c, provider })
+    const config = updateConfig(s, c, { provider })
+    const result = simulate(s, config)
     // A stress estimate. No distribution of off-peak error rates is available.
     const successful = demand * Math.max(0, 1 - result.error / 100)
-    return { provider, result, successful, unit: successful > 0 ? (1000 * result.cost) / successful : null }
+    return {
+      provider,
+      config,
+      result,
+      successful,
+      unit: successful > 0 ? (1000 * result.cost) / successful : null,
+    }
   })
   const current = quotes.find((x) => x.provider === c.provider)!
   const r = current.result
@@ -70,7 +85,7 @@ export function FinOps({ s, c, set }: Props) {
   // Compare compatible billing profiles. A cheaper model still needs a quality review.
   const cheaper = models
     .filter((m) => m.ml === (s.family === 'ML') && m.name !== c.model)
-    .map((m) => ({ model: m.name, result: simulate(s, { ...c, model: m.name }) }))
+    .map((m) => ({ model: m.name, result: preview({ model: m.name }) }))
     .filter((x) => x.result.error === 0 && x.result.latency <= c.latency)
     .sort((a, b) => a.result.cost - b.result.cost)[0]
   if (cheaper && c.model !== 'MobileNetV3' && cheaper.model !== 'MobileNetV3')
@@ -80,7 +95,7 @@ export function FinOps({ s, c, set }: Props) {
       note: 'Validate model suitability and quality on the same evaluation set.',
     })
   const savings = options
-    .map((o) => ({ ...o, after: simulate(s, { ...c, ...o.patch }) }))
+    .map((o) => ({ ...o, after: preview(o.patch) }))
     .filter(
       (o) =>
         o.after.cost < r.cost && o.after.error === 0 && o.after.util < 100 && o.after.latency <= c.latency,
@@ -89,7 +104,7 @@ export function FinOps({ s, c, set }: Props) {
     .slice(0, 2)
 
   function apply(patch: Partial<Config>) {
-    const next = simulate(s, { ...c, ...patch })
+    const next = preview(patch)
     remember({ ...c })
     say('Design updated. Monthly change ' + delta(next.cost - r.cost) + '.')
     set(patch)
@@ -130,9 +145,22 @@ export function FinOps({ s, c, set }: Props) {
       'driver_node',
       'units_per_call',
       'monthly_units',
+      'rate_basis',
+      'rate_card',
+      'period_days',
+      'model_rate_source',
+      'input_usd_per_million_tokens',
+      'output_usd_per_million_tokens',
+      'usd_per_million_predictions',
+      'driver_label',
+      'driver_units_source',
+      'driver_rate_source',
+      'service_factor_source',
+      'driver_usd_per_million_units',
+      'driver_fixed_usd_30d',
       ...columns.map((k) => k + '_usd'),
     ]
-    const rows = quotes.map(({ provider, result: q, successful, unit }) => [
+    const rows = quotes.map(({ provider, config, result: q, successful, unit }) => [
       s.id,
       provider,
       provider === c.provider,
@@ -165,6 +193,19 @@ export function FinOps({ s, c, set }: Props) {
       q.architecture.finops.node,
       q.expense.units,
       q.expense.volume,
+      'synthetic',
+      rateCard,
+      30,
+      'src/engine.ts#models',
+      model.ml ? '' : model.input,
+      model.ml ? '' : model.output,
+      model.ml ? model.input : '',
+      driverLabel(q.architecture.finops.driver),
+      config.driverUnits !== undefined ? 'override' : config.generated ? 'generated plan' : 'local plan',
+      'src/architecture.ts#operations',
+      'src/engine.ts#providerFactors',
+      q.expense.rate,
+      q.expense.setup,
       ...columns.map((k) => q.parts[k]?.cost ?? 0),
     ])
     const csv = [fields, ...rows]
@@ -220,6 +261,15 @@ export function FinOps({ s, c, set }: Props) {
         </div>
       </div>
       <section className="lab-note">
+        <p>
+          Synthetic rates ({rateCard}) · {c.model} ·{' '}
+          {model.ml
+            ? money(model.input) + ' per million predictions'
+            : money(model.input) +
+              ' per million input tokens and ' +
+              money(model.output) +
+              ' per million output tokens'}
+        </p>
         <h3>
           {driver.driver} · {names[driver.node][0]}
         </h3>
@@ -312,6 +362,8 @@ export function FinOps({ s, c, set }: Props) {
         <p>
           Each row uses the same workload and model. Change is relative to {c.provider}. Unit cost divides
           the monthly total by successful requests, then multiplies by 1,000.
+          {quotes.some((q) => q.result.architecture.finops.node !== driver.node) &&
+            ' A deployment with a different cost driver uses its own planned work units.'}
         </p>
       </section>
       {previous && (
@@ -337,7 +389,7 @@ export function FinOps({ s, c, set }: Props) {
               key={k}
               style={{
                 width: (r.parts[k].cost / r.cost) * 100 + '%',
-                background: 'var(' + swatches[i] + ')',
+                background: 'var(' + swatches[i % swatches.length] + ')',
               }}
             />
           ))}
@@ -345,7 +397,7 @@ export function FinOps({ s, c, set }: Props) {
         <div className="fo-legend">
           {parts.map((k, i) => (
             <div key={k}>
-              <i style={{ background: 'var(' + swatches[i] + ')' }} />
+              <i style={{ background: 'var(' + swatches[i % swatches.length] + ')' }} />
               <span>{names[k][0]}</span>
               <b>{money(r.parts[k].cost)}</b>
             </div>

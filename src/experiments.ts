@@ -9,6 +9,7 @@ export type LabInput = {
   missing: number
   drift: number
   unsafe: number
+  validateInputs?: boolean
   target: number
   profile: 'Steady' | 'Burst' | 'Ramp' | 'Batch'
 }
@@ -97,7 +98,10 @@ export function experiment(s: Scenario, c: Config, a: LabInput) {
             ? observed <= Number(evaluation.value)
             : observed >= Number(evaluation.value))
     const needsReview = !unsafe && !missing && !drift && flagged
-    const reject = unsafe && c.guardrails
+    // Access takes precedence. Validation is a separate application check
+    // for authorized requests, never a substitute for the safety guard.
+    const invalid = !unsafe && (missing || drift)
+    const reject = (unsafe && c.guardrails) || (invalid && a.validateInputs === true)
     const cached = random() < hitRate
     const skipBackend = cached || reject
     const review = needsReview && !c.skipReview
@@ -111,7 +115,8 @@ export function experiment(s: Scenario, c: Config, a: LabInput) {
           ? 'missReview'
           : 'miss'
     const failed = random() < point.losses[route]
-    const blocked = reject && !failed
+    const blocked = unsafe && reject && !failed
+    const quarantined = invalid && reject && !failed
     const jitter = 0.62 + random() * 0.4
     const spans = {} as Record<Part, number>
     const times = skipBackend ? point.hitTimes : point.missTimes
@@ -132,7 +137,6 @@ export function experiment(s: Scenario, c: Config, a: LabInput) {
     const slow = latency > c.latency
     const routed = review && !failed && (!graph.byId.approval || spans.approval > 0)
     const missedReview = needsReview && !routed
-    const passed = !failed && !slow && !missedReview && (unsafe ? blocked : !missing && !drift)
     const expected = unsafe
       ? 'Block'
       : missing || drift
@@ -140,14 +144,24 @@ export function experiment(s: Scenario, c: Config, a: LabInput) {
         : needsReview
           ? 'Review'
           : 'Process'
-    const decision = failed ? 'Unavailable' : blocked ? 'Block' : routed ? 'Review' : 'Process'
+    const decision = failed
+      ? 'Unavailable'
+      : blocked
+        ? 'Block'
+        : quarantined
+          ? 'Reject invalid data'
+          : routed
+            ? 'Review'
+            : 'Process'
+    const passed = !slow && decision === expected
     let reason = 'Checks passed'
     if (failed) reason = 'Service failure'
     else if (unsafe && !blocked) reason = 'Unsafe input allowed'
-    else if (!unsafe && missing) reason = 'Missing source data'
-    else if (!unsafe && drift) reason = 'Input outside baseline'
+    else if (!quarantined && invalid && missing) reason = 'Missing source data'
+    else if (!quarantined && invalid && drift) reason = 'Input outside baseline'
     else if (missedReview) reason = 'Required review skipped'
     else if (slow) reason = 'Latency above target'
+    else if (quarantined) reason = 'Invalid input rejected'
     else if (blocked) reason = 'Unsafe input blocked'
     else if (routed) reason = 'Routed for review'
 
@@ -170,12 +184,50 @@ export function experiment(s: Scenario, c: Config, a: LabInput) {
       drift,
       unsafe,
       blocked,
+      quarantined,
       failed,
       passed,
       reason,
       spans,
     }
   })
+
+  // Count each assertion independently. A row can miss a mandatory handoff
+  // and exceed its latency budget even though the trace has one primary reason.
+  type Row = (typeof rows)[number]
+  function criterion(name: string, sample: Row[], passes: (r: Row) => boolean) {
+    const misses = sample.filter((r) => !passes(r))
+    return {
+      name,
+      tested: sample.length,
+      passed: sample.length - misses.length,
+      firstFailure: misses[0]?.id ?? null,
+    }
+  }
+  const criteria = [
+    criterion('Service available', rows, (r) => !r.failed),
+    criterion('Within latency target', rows, (r) => r.latency <= c.latency),
+    criterion(
+      'Access denied when required',
+      rows.filter((r) => r.unsafe),
+      (r) => r.blocked,
+    ),
+    criterion(
+      'Review routed',
+      rows.filter((r) => r.needsReview),
+      (r) => r.routed,
+    ),
+    criterion(
+      'Valid input processed',
+      rows.filter((r) => r.expected === 'Process'),
+      (r) => r.decision === 'Process',
+    ),
+    criterion(
+      'Invalid input rejected',
+      rows.filter((r) => r.expected === 'Reject invalid data'),
+      (r) => r.decision === r.expected,
+    ),
+  ]
 
   const sorted = rows.map((r) => r.latency).sort((a, b) => a - b)
   const p95 = sorted[Math.ceil(0.95 * size) - 1]
@@ -215,6 +267,7 @@ export function experiment(s: Scenario, c: Config, a: LabInput) {
   if (simulate(s, c).cost > c.budget) alerts.push('The base design exceeds its monthly budget.')
   return {
     rows,
+    criteria,
     p95,
     passRate,
     errorRate,
@@ -226,5 +279,27 @@ export function experiment(s: Scenario, c: Config, a: LabInput) {
     reviewed,
     monitoredP95,
     thresholdExceeded,
+  }
+}
+
+// Compare the same requests with only the component fault removed. Keep the
+// current provider, seed, traffic pattern, primary-model outage and controls.
+export function compareOutage(
+  s: Scenario,
+  c: Config,
+  inputs: LabInput,
+  current: ReturnType<typeof experiment>,
+) {
+  const node = c.nodeFault && simulate(s, c).fault
+  if (!node) return null
+  const restored = experiment(s, { ...c, nodeFault: undefined }, inputs)
+  const affected = current.rows.filter((row, i) => row.failed && !restored.rows[i].failed)
+  return {
+    node,
+    attempts: current.rows.length,
+    failuresWithOutage: current.rows.filter((r) => r.failed).length,
+    failuresWithoutOutage: restored.rows.filter((r) => r.failed).length,
+    additionalFailures: affected.length,
+    firstAffected: affected[0]?.id ?? null,
   }
 }

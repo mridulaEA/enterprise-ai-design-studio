@@ -7,11 +7,11 @@ test('all fifty reference topics and custom designs remain independently selecta
   await page.goto('/#/scenarios')
   const scope = page.getByLabel('Catalog', { exact: true })
   const cards = page.getByRole('article')
-  await expect(cards).toHaveCount(100)
+  await expect(cards).toHaveCount(scenarios.length)
   await scope.selectOption('Reference topics')
   await expect(cards).toHaveCount(50)
   await scope.selectOption('Enterprise additions')
-  await expect(cards).toHaveCount(50)
+  await expect(cards).toHaveCount(scenarios.filter((s) => !s.reference).length)
   const brief = 'Predict late delivery of synthetic cargo and notify the dispatcher.'
   const out: string[] = []
   page.on('request', (request) => out.push(request.url() + (request.postData() ?? '')))
