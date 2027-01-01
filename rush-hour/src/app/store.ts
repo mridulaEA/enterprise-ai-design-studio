@@ -13,7 +13,7 @@ import {
 import type { Area, Cloud, Design, Pattern, Scenario, Target } from '../engine/types.ts'
 import { patternById } from '../library/patterns.ts'
 import { scenarioById } from '../library/scenarios.ts'
-import { join, newest, readMine, readSlot, split, type Work } from './carry.ts'
+import { join, newest, readMine, readSlot, split, stamp, type Work } from './carry.ts'
 
 export interface Facts {
   okRate: number
@@ -32,6 +32,8 @@ export interface Slot extends Replay {
   at?: number
   saved: Saved[]
   done: string[]
+  /** Kept versions that were deleted, so that an older copy from another device does not bring them back. */
+  cut?: string[]
 }
 /** A system someone made, and when. */
 export interface Mine extends Definition {
@@ -52,14 +54,14 @@ export interface State {
   base: Cloud
   slots: Record<string, Slot>
   mine: Record<string, Mine>
-  path: { who: string; knows: string; wants: string; done: string[] } | null
+  path: { who: string; knows: string; wants: string; done: string[]; at?: number } | null
   drills: Record<string, number>
   seen: string[]
   units: Unit[]
   list: boolean
   theme: Theme
-  /** When the path, the portfolio or the answers last changed, and what was deleted when.
-   * Both are needed to put two devices together. */
+  /** When the portfolio last changed, what was deleted when, and when everything was cleared.
+   * They are needed to put two devices together. */
   at: number
   gone: Record<string, number>
   cleared: number
@@ -256,6 +258,33 @@ export function mergeState(before: State, local: State, disk: State): State {
     if (id.startsWith('mine-') && !merged.mine[id]) throw Error(conflict)
   return merged
 }
+/** What came in from a file or another device since the last save, as it came in. */
+const taken = new Map<string, unknown>()
+/** Work from elsewhere was already put in order by its time, so it is not a clash between two tabs.
+ * Where the saved copy is as new or newer, this tab takes that one. */
+function settle(disk: State) {
+  for (const key of ['slots', 'mine'] as const)
+    for (const id of new Set([...taken.keys()].flatMap((k) => (k.startsWith(key + '/') ? [k.slice(key.length + 1)] : [])))) {
+      const now = state[key][id],
+        other = disk[key][id]
+      // Changed by hand since it came in. Then the usual rules apply.
+      if (now !== taken.get(key + '/' + id)) continue
+      const put = (s: State, v: unknown) => {
+        const { [id]: _, ...rest } = s[key]
+        return { ...s, [key]: v === undefined ? rest : { ...rest, [id]: v } } as State
+      }
+      const since = now?.at ?? state.gone[id] ?? state.cleared
+      if (other && (other.at ?? 0) >= since && !equal(now, other)) state = put(state, other)
+      baseState = put(baseState, other)
+    }
+  const newer = { path: (disk.path?.at ?? 0) >= (state.path?.at ?? 0), units: disk.at >= state.at }
+  for (const key of ['path', 'units'] as const) {
+    if (!taken.has(key) || taken.get(key) !== state[key]) continue
+    if (newer[key] && !equal(state[key], disk[key])) state = { ...state, [key]: disk[key] }
+    baseState = { ...baseState, [key]: disk[key] }
+  }
+  taken.clear()
+}
 let timer: ReturnType<typeof setTimeout> | undefined
 function save() {
   if (damaged || baseState === state) return
@@ -264,6 +293,9 @@ function save() {
     const text = localStorage.getItem(KEY)
     const disk: State = text ? repair(JSON.parse(text)) : FIRST
     if (damaged) throw Error('Unsupported workspace')
+    const before = state
+    settle(disk)
+    if (before !== state) notify()
     const next = mergeState(baseState, state, disk)
     localStorage.setItem(KEY, JSON.stringify(next))
     baseState = state
@@ -289,7 +321,9 @@ export const store = {
   get: () => state,
   set(change: Partial<State> | ((s: State) => Partial<State>)) {
     const c = typeof change === 'function' ? change(state) : change
-    state = { ...state, ...c, ...('path' in c || 'units' in c || 'drills' in c ? { at: Date.now() } : {}) }
+    const folio = 'units' in c ? { at: stamp(state.at, state.cleared) } : {},
+      path = c.path ? { path: { ...c.path, at: stamp(state.path?.at, state.cleared) } } : {}
+    state = { ...state, ...c, ...folio, ...path }
     notify()
     soon()
   },
@@ -297,9 +331,16 @@ export const store = {
   work: () => split(state),
   /** Brings in work from a file or another device. The newer copy of each system stays. */
   take(w: Work) {
-    const was = state.slots
+    const was = state
     state = join(state, newest(split(state), w))
-    for (const id of [...past.keys()]) if (!equal(was[id], state.slots[id])) past.delete(id)
+    for (const key of ['slots', 'mine'] as const)
+      for (const id of new Set([...Object.keys(was[key]), ...Object.keys(state[key])]))
+        if (equal(was[key][id], state[key][id])) Object.assign(state[key], was[key][id] ? { [id]: was[key][id] } : {})
+        else taken.set(key + '/' + id, state[key][id])
+    for (const key of ['path', 'units'] as const)
+      if (equal(was[key], state[key])) Object.assign(state, { [key]: was[key] })
+      else taken.set(key, state[key])
+    for (const id of [...past.keys()]) if (was.slots[id] !== state.slots[id]) past.delete(id)
     notify()
     soon()
   },
@@ -321,13 +362,8 @@ export const store = {
   /** Starts from nothing. When work is kept in step with another place, that place has to hear what was removed. */
   clear(linked = false) {
     clearTimeout(timer)
-    const now = Date.now(),
-      ids = [...Object.keys(state.gone), ...Object.keys(state.slots), ...Object.keys(state.mine)]
-    const next: State = {
-      ...FIRST,
-      theme: state.theme,
-      ...(linked ? { at: now, cleared: now, gone: Object.fromEntries(ids.map((id) => [id, now])) } : {}),
-    }
+    const now = stamp(...Object.values(split(state)).map((e) => e.at))
+    const next: State = { ...FIRST, theme: state.theme, ...(linked ? { at: now, cleared: now } : {}) }
     try {
       if (linked || next.theme !== 'auto') localStorage.setItem(KEY, JSON.stringify(next))
       else localStorage.removeItem(KEY)
@@ -339,6 +375,7 @@ export const store = {
     notice = ''
     baseState = state = next
     past.clear()
+    taken.clear()
     untouched.clear()
     notify()
   },
@@ -382,6 +419,8 @@ export function slotOf(id: string): Slot {
 const past = new Map<string, Replay[]>()
 let lastKey = '',
   lastAt = 0
+const changed = (id: string) =>
+  stamp(state.slots[id]?.at, state.mine[id]?.at, state.gone[id], state.cleared)
 export const canUndo = (id: string) => (past.get(id)?.length ?? 0) > 0
 /** History holds replay inputs only. Restoring a design never removes named versions or completed challenges. */
 export function setSlot(id: string, change: Partial<Slot> | ((s: Slot) => Partial<Slot>), key = '') {
@@ -395,7 +434,11 @@ export function setSlot(id: string, change: Partial<Slot> | ((s: Slot) => Partia
     lastKey = group
     lastAt = t
   }
-  store.set((s) => ({ slots: { ...s.slots, [id]: { ...now, ...next, at: Date.now() } } }))
+  const kept = new Set(next.saved?.map((v) => v.id)),
+    dropped = next.saved ? now.saved.filter((v) => !kept.has(v.id)).map((v) => v.id) : []
+  const cut = dropped.length ? { cut: [...(now.cut ?? []), ...dropped].slice(-200) } : {},
+    at = changed(id)
+  store.set((s) => ({ slots: { ...s.slots, [id]: { ...now, ...next, ...cut, at } } }))
 }
 export function setDesign(id: string, change: (d: Design) => Design, key = '') {
   setSlot(id, { design: change(slotOf(id).design) }, key)
@@ -408,12 +451,13 @@ export function undo(id: string) {
   const v = past.get(id)?.pop()
   if (!v) return
   lastKey = ''
-  const { target, area, base } = v.design
+  const { target, area, base } = v.design,
+    at = changed(id)
   store.set((s) => ({
     target,
     area,
     base,
-    slots: { ...s.slots, [id]: { ...slotOf(id), ...v, at: Date.now() } },
+    slots: { ...s.slots, [id]: { ...slotOf(id), ...v, at } },
   }))
 }
 export function startAgain(id: string, plain = false) {
@@ -437,10 +481,16 @@ export function addMine(
   more: Pick<Definition, 'drawing' | 'from' | 'asks'> = {},
   removed: string[] = [],
 ): string | null {
-  const id = 'mine-' + Date.now().toString(36)
+  let n = Date.now()
+  while (state.mine['mine-' + n.toString(36)] || state.gone['mine-' + n.toString(36)]) n++
+  const id = 'mine-' + n.toString(36),
+    words = (x: string) => x.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
   try {
-    const mine = definition({ ...more, scenario: { ...scenario, id } })
-    store.set((s) => ({ mine: { ...s.mine, [id]: { ...mine, at: Date.now() } } }))
+    const mine = definition({
+      ...more,
+      scenario: { ...scenario, id, title: words(scenario.title), line: words(scenario.line) },
+    })
+    store.set((s) => ({ mine: { ...s.mine, [id]: { ...mine, at: changed(id) } } }))
   } catch {
     notice = 'Check the drawing, request volume, timing and text. This system exceeds the supported limits.'
     notify()
@@ -453,7 +503,7 @@ export const dropMine = (id: string) =>
   store.set((s) => {
     const { [id]: _, ...mine } = s.mine,
       { [id]: __, ...slots } = s.slots
-    return { mine, slots, gone: { ...s.gone, [id]: Date.now() } }
+    return { mine, slots, gone: { ...s.gone, [id]: changed(id) } }
   })
 export function openCode(code: string): string | null {
   try {
@@ -472,7 +522,7 @@ export function openCode(code: string): string | null {
         } while (state.mine[id])
       const custom: Mine = {
         ...opened,
-        at: Date.now(),
+        at: changed(id),
         scenario: { ...scenario, id },
         pattern: drawing ? { ...pattern, id } : pattern,
       }

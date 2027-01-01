@@ -15,7 +15,7 @@ const set = (c: Partial<Link>) => { link = { ...link, ...c }; for (const l of li
 export const useLink = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l) } }, () => link)
 
 /** Another place to keep work. `theirs` is what was there when we last looked. */
-interface Place { read: () => Promise<Work>; write: (all: Work) => Promise<void> }
+interface Place { read: () => Promise<Work>; /** False when something else wrote to it in the same moment. */ write: (all: Work) => Promise<boolean> }
 let place: Place | null = null, going = false, again = false, timer: ReturnType<typeof setTimeout> | undefined, stopWatching: (() => void) | undefined
 /** One exchange: read what is there, keep the newer copy of everything, and write back what the other side lacks. */
 async function round(): Promise<void> {
@@ -28,7 +28,7 @@ async function round(): Promise<void> {
     if (place !== mine) return
     if (!same(newest(store.work(), theirs), store.work())) store.take(theirs)
     const all = newest(store.work(), theirs)
-    if (!same(all, theirs)) { set({ state: 'busy' }); await mine.write(all) }
+    if (!same(all, theirs)) { set({ state: 'busy' }); if (!(await mine.write(all))) again = true }
     if (place === mine) set({ state: 'ok', at: Date.now(), says: '' })
   } catch (e) { if (place === mine) set({ state: 'wrong', says: e instanceof Error && e.name === 'Says' ? e.message : 'It could not be reached just now. Your work is safe in this browser, and it will try again.' }) } finally { going = false; if (again) { again = false; void round() } }
 }
@@ -59,7 +59,13 @@ const box = <T,>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<
 function filePlace(h: Handle): Place {
   let seen = -1, had: Work = {}, rest: Record<string, unknown> = {}
   const look = async () => { const f = await h.getFile(); if (f.lastModified !== seen) { const t = await f.text(), w = t.trim() ? unpack(t) : {}; if (!w) throw says(`${h.name} holds something else, so nothing was written to it. Choose another file.`); had = w; rest = unread(raw(t), w); seen = f.lastModified } return had }
-  return { read: look, write: async (all) => { const s = await h.createWritable(); await s.write(pack(all, rest)); await s.close(); had = all; seen = (await h.getFile()).lastModified } }
+  return { read: look, write: async (all) => {
+    const text = pack(all, rest), s = await h.createWritable(); await s.write(text); await s.close()
+    // A program that copies the folder may have put another version there in the same moment. Then it is read again, not assumed.
+    const f = await h.getFile(), ours = (await f.text()) === text
+    if (ours) { had = all; seen = f.lastModified } else seen = -1
+    return ours
+  } }
 }
 const turnedDown = (e: unknown) => e instanceof DOMException && e.name === 'AbortError'
 export async function linkFile(how: 'new' | 'open'): Promise<void> {

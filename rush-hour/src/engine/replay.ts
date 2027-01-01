@@ -1,4 +1,4 @@
-import type { Design, Fault, Pattern, Scenario, Shape } from './types.ts'
+import type { Design, Fault, Pattern, Scenario, Shape, Target } from './types.ts'
 import type { Terms } from './finance.ts'
 import { defaultKnobs, productsFor } from './model.ts'
 import { LINE_OF, patternFrom, type Drawing } from './canvas.ts'
@@ -35,6 +35,10 @@ export interface Definition {
 export interface Opened extends Definition {
   replay: Replay
   warning: string
+}
+/** Products that were split or renamed after people had saved designs with them. */
+const MOVED: Record<string, Partial<Record<Target, string>>> = {
+  'own-medium-gcp': { neutral: 'own-medium-open' },
 }
 export const legacyWarning =
   'Older design. Missing replay settings use defaults, including seed 7 and sample size 900. Results can differ from the original.'
@@ -321,13 +325,15 @@ export function readReplay(
     else Object.assign(knobs, { [key]: num(v, ...limits[key]!) })
   }
   const products = Object.fromEntries(
-    Object.entries(record(d.products)).map(([key, v]) => {
-      const name = part(key)
-      check(
-        productsFor(p.parts[name]!.kind, target, base).some((y) => y.id === v),
-        'product',
-      )
-      return [name, v as string]
+    Object.entries(record(d.products)).flatMap(([key, v]) => {
+      const name = part(key),
+        now = typeof v === 'string' ? (MOVED[v]?.[target] ?? v) : ''
+      const offered = productsFor(p.parts[name]!.kind, target, base).some((y) => y.id === now)
+      // In saved work, a product that is no longer offered gives way to the usual choice.
+      // It must not lock everything else away.
+      if (!offered && legacy) return []
+      check(offered, 'product')
+      return [[name, now]]
     }),
   )
   const removed = array(d.removed, 64, part)

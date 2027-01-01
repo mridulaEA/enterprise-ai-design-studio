@@ -1,32 +1,33 @@
 import { useState } from 'react'
 import { fmt } from '../../engine/model.ts'
-import { pack, raw, split, unpack, unread } from '../carry.ts'
+import { adding, pack, raw, same, unpack, unread } from '../carry.ts'
 import { href } from '../route.ts'
 import { dress, dropMine, scenarioOf, store, useStore, type Theme } from '../store.ts'
 import { canLink, carryOn, linkFile, unlink, useLink } from '../sync.ts'
 import { Choice, Fact, FilePick, framed, Status, useSaver } from '../ui.tsx'
 
-const when = (at?: number) => (at && at > 1e6 ? new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : '')
+/** A time from a clock that ran ahead says nothing, so it is not shown. */
+const when = (at?: number) => (at && at > 1e6 && at < Date.now() + 864e5 ? new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : '')
 const clock = (at: number) => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 /** Everything a person has made here, and the ways to take it somewhere else. */
 export function WorkPage() {
   const s = useStore((x) => x), link = useLink(), save = useSaver(), [said, setSaid] = useState(''), [sure, setSure] = useState(false)
   const mine = Object.entries(s.mine).sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0)), touched = Object.entries(s.slots).filter(([id]) => !s.mine[id] && scenarioOf(id)).sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0)), kept = Object.values(s.slots).reduce((n, x) => n + x.saved.length, 0)
-  const keep = async () => { try { await save('rush-hour-work.json', pack(split(store.get()))); setSaid('Saved. Open that file on your other computer, on this same page.') } catch { setSaid('It was not saved.') } }
+  const keep = async () => { try { await save('rush-hour-work.json', pack(store.work())); setSaid('Saved. Open that file on your other computer, on this same page.') } catch { setSaid('It was not saved.') } }
   const open = async (f?: File) => {
     if (!f) return
     const text = f.size < 60e6 ? await f.text() : '', w = unpack(text)
     if (!w) { setSaid('That is not a file this page has saved.'); return }
     const lost = Object.keys(unread(raw(text), w)).length
-    const was = split(store.get()); store.take(w)
-    const now = split(store.get()), came = Object.keys(now).filter((id) => id !== 'me' && !now[id]!.gone && now[id]!.at !== was[id]?.at).length, stayed = Object.keys(w).filter((id) => id !== 'me' && !w[id]!.gone).length - came
-    setSaid(`${came === 1 ? 'One system' : `${fmt(came)} systems`} came in.${stayed > 0 ? ` ${stayed === 1 ? 'One was' : `${stayed} were`} already here, and as new or newer.` : ''}${lost ? ` ${lost === 1 ? 'One' : lost} could not be read, so ${lost === 1 ? 'it was' : 'they were'} left out.` : ''}`)
+    const was = store.work(), bring = adding(was, w); store.take(bring)
+    const now = store.work(), ids = Object.keys(bring).filter((id) => id !== 'me'), came = ids.filter((id) => !was[id] || !same({ [id]: now[id]! }, { [id]: was[id] })).length, stayed = ids.length - came
+    setSaid(`${came === 1 ? 'One system' : `${fmt(came)} systems`} came in.${stayed > 0 ? ` ${stayed === 1 ? 'One was' : `${stayed} were`} already here, as new or newer.` : ''}${lost ? ` ${lost === 1 ? 'One' : lost} could not be read, so ${lost === 1 ? 'it was' : 'they were'} left out.` : ''}`)
   }
   return <><header className="band slim"><h1>Your work</h1><p className="lead">{link.kind === 'file' && link.state !== 'ask' ? `It is kept in this browser, and in step with ${link.name}.` : 'It is kept in this browser only, until you take it somewhere else.'}</p></header>
     <div className="band panel"><div className="gap big">
       <dl className="facts wide"><Fact name="Systems of your own">{mine.length}</Fact><Fact name="Scenarios you changed">{touched.length}</Fact><Fact name="Versions you kept">{kept}</Fact><Fact name="Night shifts answered">{Object.keys(s.drills).length}</Fact></dl>
       <div className="pair">
-        <div className="gap"><h2>Take it with you</h2><p>One file holds everything: your systems, your changes, your kept versions and your answers. Opening a file only ever adds. Where both have the same system, the newer one stays.</p>
+        <div className="gap"><h2>Take it with you</h2><p>One file holds everything: your systems, your changes, your kept versions and your answers. Opening a file only ever adds. Where both have the same system, the newer design stays, with the versions kept on either side.</p>
           <div className="row"><button type="button" className="main" onClick={() => void keep()}>Save it to a file</button><FilePick accept=".json" onFiles={(l) => void open(l[0])}>Open a file</FilePick></div><p className="soft" aria-live="polite">{said}</p></div>
         {!framed && <div className="gap"><h2>Keep two computers in step</h2><p>Put a file in a folder that OneDrive, Google Drive, Dropbox or iCloud already copies between your computers. This page reads it when you come back, and writes to it when you change something. There is no server of ours in between.</p>
             {!canLink ? <p className="soft">This browser cannot keep a file open for a page. Chrome and Edge on a computer can. Saving and opening a file works everywhere.</p>

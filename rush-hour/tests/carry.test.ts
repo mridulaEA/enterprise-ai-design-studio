@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { checked, join, newest, pack, raw, same, split, unpack, unread, type Work } from '../src/app/carry.ts'
-import type { Mine, Slot, State } from '../src/app/store.ts'
+import { adding, checked, join, newest, pack, raw, same, split, stamp, unpack, unread, type Work } from '../src/app/carry.ts'
+import type { Mine, Saved, Slot, State } from '../src/app/store.ts'
 import { drawingFrom } from '../src/engine/canvas.ts'
 import { describe as reading } from '../src/engine/describe.ts'
 import { newDesign } from '../src/engine/model.ts'
-import { definition } from '../src/engine/replay.ts'
+import { definition, snapshot } from '../src/engine/replay.ts'
 import { patternById } from '../src/library/patterns.ts'
 import { scenarioById } from '../src/library/scenarios.ts'
 
@@ -12,6 +12,7 @@ const EMPTY: State = { v: 1, target: 'aws', area: 'us', base: 'aws', slots: {}, 
 const slot = (id: string, at: number, load = 1): Slot => { const s = scenarioById.get(id)!; return { at, design: { ...newDesign(s, patternById.get(s.pattern)!, 'aws'), load }, shape: 'steady', seed: 7, requests: 900, declared: [], saved: [], evalSeed: 1, evalScale: 1, evalRuns: 0, terms: {}, done: [] } }
 const own = (id: string, at: number, more = {}): Mine => ({ at, ...definition({ scenario: { ...reading('').scenario, id, title: 'Mine', pattern: 'mine', load: { steps: 3 } }, drawing: drawingFrom(patternById.get('agent')!, 3), ...more }) })
 const state = (c: Partial<State>): State => ({ ...EMPTY, ...c })
+const version = (id: string, s: Slot): Saved => ({ ...snapshot(s), id, name: `Version ${id}`, facts: { okRate: 1, p95: 2, tech: 3, score: 4, breaksAt: Infinity } })
 const both = (a: State, b: State) => join(a, newest(split(a), split(b)))
 
 describe('work that travels', () => {
@@ -50,7 +51,50 @@ describe('work that travels', () => {
     const bad = checked({ 'mine-x': { at: 5, mine: { scenario: { id: 'mine-x', title: 'X' }, pattern: {} } }, 'no-such-scenario': { at: 5, slot: slot('bank-dispute', 5) }, 'bad id!': { at: 5, gone: true }, 'bank-dispute': { at: 5, slot: 'text' }, 'corp-hr': 7, me: { at: 5, me: { units: 'many', drills: { one: 'x' }, seen: [1, 'ok'] } } })
     expect(Object.keys(bad)).toEqual(['me']); expect(bad.me!.me).toMatchObject({ units: [], drills: {}, seen: ['ok'], path: null })
   })
-  it('does not let a clock that runs fast win for ever', () => { expect(checked({ 'bank-dispute': { at: 9e15, gone: true } })['bank-dispute']!.at).toBeLessThan(Date.now() + 2 * 864e5) })
+  it('lets the last change win, even after a clock that ran a year ahead', () => {
+    const year = Date.now() + 365 * 864e5, a = state({ slots: { 'bank-dispute': slot('bank-dispute', year, 2) } }), b = both(state({}), a), edited = { ...b.slots['bank-dispute']!, at: stamp(b.slots['bank-dispute']!.at) }
+    edited.design = { ...edited.design, load: 7 }; const after = state({ slots: { 'bank-dispute': edited } })
+    for (const r of [both(a, after), both(after, a)]) expect(r.slots['bank-dispute']!.design.load).toBe(7)
+    // A number that is no time at all counts as very old.
+    expect(checked({ 'bank-dispute': { at: 9e15, gone: true } })['bank-dispute']!.at).toBe(1)
+  })
+  it('keeps every version that either side kept, and forgets the ones someone deleted', () => {
+    const base = slot('bank-dispute', 100), a = { ...base, at: 100, saved: [version('1', base), version('2', base)], done: ['x'] }, b = { ...base, at: 200, saved: [version('3', base)], done: ['y'], cut: ['1'] }
+    for (const [x, y] of [[a, b], [b, a]] as const) { const r = both(state({ slots: { 'bank-dispute': x } }), state({ slots: { 'bank-dispute': y } })).slots['bank-dispute']!; expect(r.at).toBe(200); expect(r.saved.map((v) => v.id)).toEqual(['2', '3']); expect([...r.done].sort()).toEqual(['x', 'y']); expect(r.cut).toEqual(['1']) }
+    // The side that lacks a version has to hear about it, although both copies are equally old.
+    const merged = newest(split(state({ slots: { 'bank-dispute': b } })), split(state({ slots: { 'bank-dispute': a } }))); expect(same(merged, split(state({ slots: { 'bank-dispute': b } })))).toBe(false); expect(same(newest(merged, merged), merged)).toBe(true)
+  })
+  it('leaves out what was there before someone cleared everything, whoever still has it', () => {
+    const wiped = state({ at: 100, cleared: 100 }), file = state({ slots: { 'bank-dispute': slot('bank-dispute', 90), 'corp-hr': slot('corp-hr', 130) }, mine: { 'mine-a': own('mine-a', 99) } })
+    for (const r of [both(wiped, file), both(file, wiped)]) { expect(Object.keys(r.slots)).toEqual(['corp-hr']); expect(r.mine).toEqual({}) }
+    // Not even a record this page cannot read stays in the file.
+    expect(raw(pack(split(wiped), { 'next-year': { at: 50 }, 'year-after': { at: 150 } }))).toMatchObject({ 'year-after': { at: 150 } }); expect(raw(pack(split(wiped), { 'next-year': { at: 50 } }))['next-year']).toBeUndefined()
+  })
+  it('only ever adds when a file is opened by hand', () => {
+    const open = (here: State, there: State) => join(here, newest(split(here), adding(split(here), unpack(pack(split(there)))!)))
+    const a = state({ at: 60, slots: { 'bank-dispute': { ...slot('bank-dispute', 50), saved: [version('1', slot('bank-dispute', 50))] }, 'bank-kyc': slot('bank-kyc', 40) }, mine: { 'mine-a': own('mine-a', 30) }, drills: { one: 3 }, path: { who: 'a', knows: 'b', wants: 'c', done: [] } })
+    // Someone else cleared their copy, changed one thing and sent it. Nothing of ours may go.
+    const sent = open(a, state({ at: 100, cleared: 100, gone: { 'mine-a': 100 }, slots: { 'corp-hr': slot('corp-hr', 120) } }))
+    expect(Object.keys(sent.slots).sort()).toEqual(['bank-dispute', 'bank-kyc', 'corp-hr']); expect(sent.slots['bank-dispute']!.saved).toHaveLength(1); expect(sent.mine['mine-a']).toBeDefined(); expect(sent.drills).toEqual({ one: 3 }); expect(sent.path).toEqual(a.path)
+    // After a slip of the hand, a file saved before brings everything back.
+    const back = open(state({ at: 500, cleared: 500, gone: { 'bank-kyc': 550 } }), a)
+    expect(Object.keys(back.slots).sort()).toEqual(['bank-dispute', 'bank-kyc']); expect(back.mine['mine-a']).toBeDefined(); expect(back.path).toMatchObject(a.path!); expect(back.drills).toEqual({ one: 3 }); expect(back.slots['bank-kyc']!.at).toBeGreaterThan(550)
+    // So does a version that was deleted here.
+    const cut = open(state({ slots: { 'bank-dispute': { ...slot('bank-dispute', 90), cut: ['1'] } } }), a).slots['bank-dispute']!; expect(cut.saved.map((v) => v.name)).toEqual(['Version 1']); expect(cut.at).toBe(90)
+  })
+  it('does not let a new computer replace a real path or portfolio with empty ones', () => {
+    const unit = (name: string) => [{ id: 'u', name, budget: 1, people: 2, scenarios: [] }], real = state({ at: 50, units: unit('Mine'), path: { who: 'a', knows: 'b', wants: 'c', done: ['one'], at: 40 } })
+    // On the second computer one call was answered, and nothing else was touched. Later a path was chosen there too.
+    const played = state({ units: unit('Default'), drills: { one: 3 } }), chose = state({ units: unit('Default'), path: { who: 'x', knows: 'y', wants: 'z', done: [], at: 90 } })
+    for (const r of [both(played, real), both(real, played)]) { expect(r.units[0]!.name).toBe('Mine'); expect(r.path?.who).toBe('a'); expect(r.drills).toEqual({ one: 3 }) }
+    for (const r of [both(chose, real), both(real, chose)]) { expect(r.units[0]!.name).toBe('Mine'); expect(r.path).toMatchObject({ who: 'x', done: ['one'] }) }
+    // Nor does a file from someone who cleared theirs.
+    const sent = state({ at: 100, cleared: 100, units: unit('Default') }), here = split(real); expect(join(real, newest(here, adding(here, split(sent)))).units[0]!.name).toBe('Mine')
+  })
+  it('gives each record back with the time it had', () => {
+    const a = state({ mine: { 'mine-a': own('mine-a', 50) }, slots: { 'mine-a': { ...slot('bank-dispute', 70), design: { ...newDesign(own('mine-a', 1).scenario, own('mine-a', 1).pattern, 'aws') } } } }), r = join(EMPTY, unpack(pack(split(a)))!)
+    expect([r.mine['mine-a']!.at, r.slots['mine-a']!.at]).toEqual([50, 70])
+  })
   it('keeps what a newer version wrote, even when it cannot use it', () => {
     const text = pack(split(EMPTY), { 'next-year': { at: 1, slot: { anything: true } } })
     expect(unpack(text)!['next-year']).toBeUndefined(); expect(raw(text)['next-year']).toBeDefined(); expect(raw(pack(unpack(text)!, raw(text)))['next-year']).toBeDefined()

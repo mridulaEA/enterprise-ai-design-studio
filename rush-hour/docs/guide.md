@@ -93,7 +93,7 @@ Fifteen arguments that teams have, each with a question that settles it. Every p
 
 Find it at the foot of every page. It lists what you have made, and moves it between computers in one of two ways:
 
-- **A file.** Save everything to one file and open it somewhere else. Opening a file only adds. Where both have the same system, the newer one stays.
+- **A file.** Save everything to one file and open it somewhere else. Opening a file only adds. Where both have the same system, the newer design stays, with the versions kept on either side. Something you deleted here comes back if the file still has it.
 - **A file that stays in step.** Put it in a folder that OneDrive, Google Drive, Dropbox or iCloud already copies between your computers. The page reads it when you come back and writes to it when you change something. This needs Chrome or Edge on a computer.
 
 You can also choose light or dark here, and clear everything.

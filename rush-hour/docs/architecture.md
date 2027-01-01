@@ -57,7 +57,7 @@ The engine runs in the browser, in tests and on the command line without changes
 
 `store.ts` keeps work in the browser. Before it writes, it reads what is there and adds only what changed in this tab, so two tabs do not undo each other. When both changed the same system, the page says so and leaves the saved copy alone.
 
-`carry.ts` splits saved work into one small record for each system, with the time it last changed. Putting two sets together keeps the newer copy of each record, so it does not matter which computer was used last. Deleted systems leave a mark, so they do not come back.
+`carry.ts` splits saved work into one small record for each system, with the time it last changed. Putting two sets together keeps the newer design of each system and every version that either side kept, so it does not matter which computer was used last. Deleted systems and versions leave a mark, so they do not come back. A change is always stamped later than the copy it replaces, so a clock that runs fast on one computer cannot undo work done on another.
 
 `sync.ts` uses that to keep work in step with one other place: a file the person chose. A file that holds something else is never written to. A record from a newer version of the studio, which this one cannot read, is left as it is unless the one here is newer.
 

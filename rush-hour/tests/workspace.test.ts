@@ -157,11 +157,82 @@ describe('browser workspace', () => {
     setSlot(id, { seed: 42 })
     vi.advanceTimersByTime(260)
     store.clear(true)
-    expect(store.get()).toMatchObject({ slots: {}, gone: { [id]: expect.any(Number) } })
-    expect(store.work()[id]).toMatchObject({ gone: true })
+    expect(store.get().slots).toEqual({})
+    expect(store.work().me!.me!.cleared).toBeGreaterThanOrEqual(Date.now())
     store.clear()
-    expect(store.get().gone).toEqual({})
+    expect(store.get().cleared).toBe(0)
     expect(storage.size).toBe(0)
+  })
+  it('an edit here wins over a copy from a computer whose clock runs ahead', async () => {
+    const { store, setSlot, slotOf, undo, dropMine, addMine } = await load()
+    const at = Date.now() + 300_000
+    store.take({ [id]: { at, slot: { ...slotOf(id), seed: 5, at } } })
+    setSlot(id, { seed: 6 })
+    store.take({ [id]: { at, slot: { ...slotOf(id), seed: 5, at } } })
+    expect(slotOf(id).seed).toBe(6)
+    undo(id)
+    expect(slotOf(id).at).toBeGreaterThan(at + 1)
+    const own = addMine({ ...reading('').scenario, pattern: 'rag' })!
+    const ahead = { at, mine: { ...store.get().mine[own]!, at } }
+    store.take({ [own]: ahead })
+    dropMine(own)
+    store.take({ [own]: ahead })
+    expect(store.get().mine[own]).toBeUndefined()
+  })
+  it('two tabs in step with the same file do not see each other as a clash', async () => {
+    const one = await load()
+    vi.resetModules()
+    const two = await load()
+    const own = one.addMine({ ...reading('').scenario, pattern: 'rag' })!
+    vi.advanceTimersByTime(5)
+    one.setSlot(own, { seed: 1 })
+    const file = structuredClone(one.store.work())
+    vi.advanceTimersByTime(260)
+    // The file is a step behind what the first tab has saved since.
+    one.setSlot(own, { seed: 2 })
+    vi.advanceTimersByTime(260)
+    two.store.take(file)
+    vi.advanceTimersByTime(260)
+    expect(two.slotOf(own).seed).toBe(2)
+    two.setSlot('bank-fraud', { seed: 77 })
+    vi.advanceTimersByTime(260)
+    const disk = JSON.parse(storage.get(key)!)
+    expect([disk.slots[own].seed, disk.slots['bank-fraud'].seed]).toEqual([2, 77])
+  })
+  it('remembers which versions were deleted', async () => {
+    const { setSlot, slotOf } = await load()
+    const v = (n: string) => ({
+      ...snapshot(slotOf(id)),
+      id: n,
+      name: n,
+      facts: { okRate: 1, p95: 2, tech: 3, score: 4, breaksAt: 5 },
+    })
+    setSlot(id, { saved: [v('1'), v('2')] })
+    setSlot(id, { saved: slotOf(id).saved.filter((x) => x.id !== '1') })
+    setSlot(id, { seed: 9 })
+    expect(slotOf(id)).toMatchObject({ cut: ['1'], saved: [{ id: '2' }] })
+  })
+  it('opens older work whose product is no longer offered there', async () => {
+    const { slotOf, setSlot, store } = await load()
+    const base = slotOf(id)
+    setSlot(id, { design: { ...base.design, target: 'neutral' } })
+    setSlot('bank-fraud', { seed: 11 })
+    vi.advanceTimersByTime(260)
+    const disk = JSON.parse(storage.get(key)!)
+    disk.slots[id].design.products = { llm: 'own-medium-gcp', vector: 'sold-last-year' }
+    storage.set(key, JSON.stringify(disk))
+    vi.resetModules()
+    const next = await load()
+    expect(next.slotOf(id).design.products).toEqual({ llm: 'own-medium-open' })
+    next.setSlot('bank-fraud', { seed: 12 })
+    vi.advanceTimersByTime(260)
+    expect(JSON.parse(storage.get(key)!).slots['bank-fraud'].seed).toBe(12)
+    expect(store.get().slots['bank-fraud']!.seed).toBe(11)
+  })
+  it('keeps a system whose first words hold odd characters', async () => {
+    const { addMine, scenarioOf } = await load()
+    const own = addMine({ ...reading('').scenario, pattern: 'rag', title: 'A\tB\u0007', line: 'One\ntwo' })!
+    expect(scenarioOf(own)).toMatchObject({ title: 'A B', line: 'One two' })
   })
   it('keeps malformed browser data untouched for recovery', async () => {
     storage.set(key, '{broken')
