@@ -12,7 +12,7 @@ export function ExportTab({ lab }: { lab: Lab }) {
   if(lab.stale)return <p role="status">Waiting for the current run before exporting…</p>
   const x = EXPORTS.find((e) => e.id === pick)!, pack = { ...lab, replay:lab.slot, custom:store.get().mine[lab.id] }, files = x.files(pack), file = files[Math.min(which, files.length - 1)]!
   const mine = lab.id.startsWith('mine'), own = lab.id.replace(/--/g, '-')
-  const keep = (name: string, data: Parameters<NonNullable<typeof save>>[1]) => async () => { try { await save!(name, data); setSaid(`${name} is ready.`) } catch { setSaid('It was not saved. You can copy it instead.') } }
+  const keep = (name: string, data: Parameters<typeof save>[1]) => async () => { try { await save(name, data); setSaid(`${name} is ready.`) } catch { setSaid('It was not saved. You can copy it instead.') } }
   const everything = () => EXPORTS.flatMap((e) => { const f = e.files(pack); return f.map((y) => ({ name: f.length > 1 ? `${own}/${e.id}/${y.name}` : `${own}/${y.name}`, text: y.text })) })
   const open = (text: string) => {
     const id = openCode(text)
@@ -20,12 +20,12 @@ export function ExportTab({ lab }: { lab: Lab }) {
     else setSaid('That is not a design this studio can open.')
   }
   return <div className="gap big">
-    <div className="row between"><Head title="Take it away">Everything below is written from the design on screen, as it stands now.</Head>{save && <button type="button" className="main" onClick={() => keep(`${own}.zip`, zip(everything()))()}>Save it all in one zip</button>}</div>
+    <div className="row between"><Head title="Take it away">Everything below is written from the design on screen, as it stands now.</Head><button type="button" className="main" onClick={() => keep(`${own}.zip`, zip(everything()))()}>Save it all in one zip</button></div>
     {mine && <p className="note">Share the design file instead of a link. It includes your system description and any drawing. Review it before sharing. Opening a duplicate creates a separate copy.</p>}
     <div className="exports"><ul>{EXPORTS.map((e) => <li key={e.id}><button type="button" aria-pressed={e.id === pick} onClick={() => { setPick(e.id); setWhich(0); setSaid('') }}><b>{e.name}</b><small>{e.for}</small></button></li>)}</ul>
       <div className="gap"><p>{x.what}</p>
         {files.length > 1 && <div className="row tight">{files.map((f, i) => <button key={f.name} type="button" className="quiet" aria-pressed={f === file} onClick={() => setWhich(i)}>{f.name}</button>)}</div>}
-        <div className="row"><Copy text={file.text}>Copy it</Copy>{save && (canSave(file.name) ? <button type="button" className="quiet" onClick={keep(file.name, file.text)}>Save {file.name}</button> : <button type="button" className="quiet" onClick={() => keep(`${own}-${x.id}.zip`, zip(files))()}>Save {files.length > 1 ? 'these files' : file.name} in a zip</button>)}<span aria-live="polite" className="soft">{said}</span></div>
+        <div className="row"><Copy text={file.text}>Copy it</Copy>{canSave(file.name) ? <button type="button" className="quiet" onClick={keep(file.name, file.text)}>Save {file.name}</button> : <button type="button" className="quiet" onClick={() => keep(`${own}-${x.id}.zip`, zip(files))()}>Save {files.length > 1 ? 'these files' : file.name} in a zip</button>}<span aria-live="polite" className="soft">{said}</span></div>
         <pre tabIndex={0} aria-label={file.name}>{file.text.length > 24000 ? `${file.text.slice(0, 24000)}\n\n… ${(file.text.length - 24000).toLocaleString('en-US')} more characters. Copy or save it to see the rest.` : file.text}</pre>
       </div></div>
     <div className="pair"><div className="gap"><Head title="Send it to someone">A short summary, ready to paste into a message.</Head><pre className="brief">{brief(pack)}</pre><div className="row"><Copy text={() => brief(pack)}>Copy the summary</Copy>{!mine && <Copy text={() => designCode(lab.id)}>Copy the design code</Copy>}</div></div>

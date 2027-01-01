@@ -28,12 +28,12 @@ In this repository two apps share one site, which GitHub serves from the `gh-pag
 
 To update Rush Hour there, run `npm run build` and replace the contents of that folder with the contents of `dist`. Leave the rest of the branch alone.
 
-### In a repository of its own
+### Automated GitHub Pages workflow
 
-The workflow in `.github/workflows/rush-hour.yml` checks every change to this folder. It can also publish, but it replaces the whole site, so use that only where Rush Hour is the one app on it.
+`.github/workflows/rush-hour.yml` validates and tests every change to `rush-hour/`. To publish via GitHub Actions instead of a branch:
 
 1. Open **Settings → Pages** and set the source to **GitHub Actions**.
-2. Open **Actions → Rush Hour → Run workflow**, and tick *Publish to GitHub Pages*.
+2. Open **Actions → Studio CI → Run workflow**, and tick *Publish combined Forma + Rush Hour site via GitHub Pages Actions* — this builds Forma into `/` and Rush Hour into `/rush-hour/` together so neither studio overwrites the other.
 
 Pages works in a public repository, or in a private one on a paid plan. A published page is open to anyone who has the address, even when the repository is private, unless your organisation limits it.
 
