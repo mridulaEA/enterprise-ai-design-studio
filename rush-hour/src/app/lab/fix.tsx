@@ -1,5 +1,5 @@
 import { candidates, findPlan, tryAll, type Group, type Option, type Plan } from '../../engine/fixes.ts'
-import { fmt, hasLoop, pct, secs, usd } from '../../engine/model.ts'
+import { fmt, hasLoop, near, pct, secs, usd } from '../../engine/model.ts'
 import { meets } from '../../engine/simulate.ts'
 import type { Tier } from '../../engine/types.ts'
 import { CONTROL_LIST } from '../../engine/governance.ts'
@@ -23,7 +23,7 @@ export function FixTab({ lab }: { lab: Lab }) {
           <ol>{plan.result.steps.map((x) => <li key={x.fix.id}><h4>{x.fix.title}</h4><p>{x.fix.does} <span className="soft">{x.fix.price}</span></p><small>{(x.okRate * 100).toFixed(1)}% worked, {secs(x.p95)}. {signed(x.costChange)}. Takes {x.fix.effort}.</small></li>)}</ol>
           {plan.result.steps.length > 0 && <div className="row"><button type="button" className="main" onClick={() => { const d = plan.result!.design; change(() => d); plan.clear() }}>Make {plan.result.steps.length === 1 ? 'this change' : 'these changes'}</button><button type="button" className="quiet" onClick={plan.clear}>Not now</button></div>}</div>}
       </div>
-      <p className="verdict block"><Status is={ok ? 'good' : 'severe'}>{ok ? 'Meets its goal' : 'Misses its goal'}</Status><span>{(run.okRate * 100).toFixed(1)}% worked. 95 in 100 within {secs(run.p95)}. The goal is {s.slo.ok}% within {secs(s.slo.p95)}.</span></p>
+      <p className="verdict block"><Status is={ok ? 'good' : 'severe'}>{ok ? 'Meets its goal' : 'Misses its goal'}</Status><span>{(run.okRate * 100).toFixed(1)}% worked. 95 in 100 within {near(run.p95, s.slo.p95)}. The goal is {s.slo.ok}% within {secs(s.slo.p95)}.</span></p>
     </div>
     <div className="gap"><div className="row between"><Head title="Every change you could make" />{each.busy ? <Progress done={each.done} of={each.of} text={`Testing ${each.done} of ${each.of}`} /> : <button type="button" className="quiet" onClick={() => each.start(tryAll(s, p, design, { shape: slot.shape, seed: slot.seed }))}>Test each one</button>}</div>
       <div className="fixes">{groups.map((g) => <section key={g}><h3>{g}</h3><ul>{list.filter((f) => f.group === g).map((f) => { const t = tested.get(f.id); return <li key={f.id} className={cx(t?.ok && !ok && 'works')}><h4>{f.title}</h4><p>{f.does}</p><small>{f.price}</small>{t && <p className="result"><Status is={t.ok ? 'good' : 'severe'}>{t.ok ? 'Meets the goal' : 'Still misses it'}</Status> {(t.okRate * 100).toFixed(1)}%, {secs(t.p95)}. {signed(t.costChange)}.{Math.abs(t.missChange) > 0.02 && ` Mistakes ${t.missChange > 0 ? 'go up' : 'go down'} by ${Math.abs(t.missChange).toFixed(1)} in 100.`}{t.loses.length > 0 && <strong> Removes a safeguard: {t.loses.map(title).join(', ').toLowerCase()}.</strong>}</p>}<button type="button" className="quiet" onClick={() => change(f.apply)}>Do it</button></li> })}</ul></section>)}</div>

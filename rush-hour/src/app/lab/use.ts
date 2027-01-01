@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { assess } from '../../engine/model.ts'
+import { assess, newDesign } from '../../engine/model.ts'
+import { challengesFor, type Challenge } from '../../engine/challenges.ts'
 import { simulate, type Run } from '../../engine/simulate.ts'
 import { runEvals } from '../../engine/evals.ts'
 import { attack, controls, riskTier } from '../../engine/governance.ts'
 import { businessCase, terms } from '../../engine/finance.ts'
 import { grades, review, type Evidence } from '../../engine/board.ts'
-import type { Design, Pattern, Scenario, Shape } from '../../engine/types.ts'
+import type { Area, Cloud, Design, Pattern, Scenario, Shape, Target } from '../../engine/types.ts'
 import { patternOf, scenarioOf, setDesign, slotOf, useStore, type Slot } from '../store.ts'
 
 const runs = new Map<string, Run>()
@@ -18,6 +19,18 @@ export function quickRun(s: Scenario, p: Pattern, d: Design, shape: Shape, seed:
   return r
 }
 export const known = (d: Design, shape: Shape, seed: number, n = 900) => runs.has(keyOf(d, shape, seed, n))
+
+const sets = new Map<string, Challenge[]>()
+/** The challenges need a few test runs of their own, so they are worked out just after the page is on screen. */
+export function useChallenges(s: Scenario, p: Pattern, target: Target, area: Area, base: Cloud): Challenge[] | undefined {
+  const key = [s.id, target, area, target === 'hybrid' ? base : ''].join('|'), [, tick] = useState(0)
+  useEffect(() => {
+    if (sets.has(key)) return
+    const t = setTimeout(() => { sets.set(key, challengesFor(s, p, newDesign(s, p, target, area, base, true))); tick((n) => n + 1) }, 120)
+    return () => clearTimeout(t)
+  }, [key]) // eslint-disable-line
+  return sets.get(key)
+}
 
 export interface Lab extends Evidence { id: string; s: Scenario; p: Pattern; slot: Slot; design: Design; declared: ReadonlySet<string>; board: ReturnType<typeof review>; grades: ReturnType<typeof grades>; stale: boolean; change: (f: (d: Design) => Design, key?: string) => void; knob: (k: Partial<Design['knobs']>, key?: string) => void }
 /** Everything known about one design, worked out again whenever it changes. The run follows a moment later, because it is the slow part. */

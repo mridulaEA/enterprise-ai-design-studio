@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { across } from '../../engine/fixes.ts'
 import { TARGETS } from '../../engine/exports.ts'
-import { assess, fmt, newDesign, pct, secs, usd } from '../../engine/model.ts'
+import { assess, fmt, newDesign, near, pct, usd } from '../../engine/model.ts'
 import { meets, type Run } from '../../engine/simulate.ts'
 import { concepts } from '../../library/cards.ts'
 import { drills } from '../../library/drills.ts'
@@ -30,7 +30,7 @@ export function Home() {
       <div className="mapbox"><TransitMap pattern={p} scenario={s} a={a} load={loads(p, a)} run={run} busy={load} products onPick={() => go('lab', id)} label={`A live map of ${s.title}. Opens the lab.`} /></div>
       <div className="console"><div><Pick label="System" value={id} options={HERO.map((h) => [h, `${scenarioById.get(h)!.title} (${scenarioById.get(h)!.sector})`] as [string, string])} onChange={(v) => { setId(v); setLoad(1) }} />
         <Slide label="Load" log min={0.5} max={50} value={load} onChange={(v) => setLoad(Math.abs(v - 1) < 0.05 ? 1 : v)} show={`${fmt(load)}× today`} marks={[{ at: 1, text: 'Today' }, ...(Number.isFinite(a.breaksAt) ? [{ at: Math.min(50, a.breaksAt), text: 'Breaks', kind: 'severe' }] : [])]} />
-        <p className="says" aria-live="polite"><Status is={full || !ok ? 'severe' : a.worst && a.worst.share > 0.72 ? 'busy' : 'good'} /> {full ? <>{a.parts.get(full.part)!.name} is full: {full.what.toLowerCase()}. {lost > 0.01 ? `${pct(lost)} of requests get nothing.` : 'Requests are starting to wait.'}</> : ok ? <>{(run.okRate * 100).toFixed(1)}% work, and 95 in 100 finish within {secs(run.p95)}. It costs {usd(a.tech)} a month.</> : <>It is too slow now: {secs(run.p95)} for the slowest 1 in 20.</>}</p>
+        <p className="says" aria-live="polite"><Status is={full || !ok ? 'severe' : a.worst && a.worst.share > 0.72 ? 'busy' : 'good'} /> {full ? <>{a.parts.get(full.part)!.name} is full: {full.what.toLowerCase()}. {lost > 0.01 ? `${pct(lost)} of requests get nothing.` : 'Requests are starting to wait.'}</> : ok ? <>{(run.okRate * 100).toFixed(1)}% work, and 95 in 100 finish within {near(run.p95, s.slo.p95)}. It costs {usd(a.tech)} a month.</> : <>It is too slow now: {near(run.p95, s.slo.p95)} for the slowest 1 in 20.</>}</p>
         <a className="button main" href={href('lab', id)}>Open the lab</a></div></div>
     </section>
     <section className="band field"><div className="gap big"><div className="head"><h2>Choose your line of work</h2><p>Each one has its own systems, its own rules and its own worst case.</p></div>
@@ -41,7 +41,7 @@ export function Home() {
     <Route />
     <section className="band"><div className="doors">
       <section><h2>Bring your own</h2><p>Describe an app in your own words, paste code or a notebook, or draw it. It becomes a working system with a map, a bill and a list of risks. Nothing leaves this page.</p><a className="button" href={href('studio')}>Open the studio</a></section>
-      <section><h2>Be on call</h2><p>{drills.length} nights when something is wrong and the clock is running. Look at the real run, name the cause and choose one change.</p><a className="button" href={href('oncall')}>Take a shift</a></section>
+      <section><h2>Be on call</h2><p>{drills.length} calls when something is wrong and the clock is running. Look at the real run, name the cause and choose one change.</p><a className="button" href={href('oncall')}>Take a shift</a></section>
       <section><h2>Touch the ideas</h2><p>{concepts.length} ideas in plain words, most with something to move: search, limits, loops, caches, judges, hidden orders.</p><a className="button" href={href('ideas')}>Open the ideas</a></section>
       <section><h2>Run a whole portfolio</h2><p>Give business units their own systems and budgets. See who pays, what they share and which limit they fight over.</p><a className="button" href={href('portfolio')}>Open the portfolio</a></section></div></section>
   </>

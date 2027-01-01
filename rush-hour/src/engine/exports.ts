@@ -1,7 +1,7 @@
 import { ROLES, type Evidence, type Verdict, grades } from './board.ts'
 import { FACETS, VERDICTS } from './evals.ts'
 import { materials, AUTONOMY } from './governance.ts'
-import { fmt, pct, secs, usd, type Assessment } from './model.ts'
+import { fmt, pct, near, secs, usd, type Assessment } from './model.ts'
 import { infrastructure, type File } from './infra.ts'
 import { meets } from './simulate.ts'
 import type { Call, Design, Target } from './types.ts'
@@ -76,7 +76,7 @@ ${table(['Choice', 'Setting'], choices(d))}
 
 These figures come from a model of the system, not from the real one.
 
-- **Load:** ${(run.okRate * 100).toFixed(2)}% worked, and 95 in 100 finished within ${secs(run.p95)}. ${meets(run, s) ? 'That meets the goal.' : 'That misses the goal.'}
+- **Load:** ${(run.okRate * 100).toFixed(2)}% worked, and 95 in 100 finished within ${near(run.p95, s.slo.p95)}. ${meets(run, s) ? 'That meets the goal.' : 'That misses the goal.'}
 - **Room to grow:** ${Number.isFinite(a.breaksAt) ? `${first} runs out at about ${fmt(a.breaksAt)} times today’s load.` : 'No limit found.'}
 - **Tests:** ${evals.gate === 'open' ? 'all pass.' : evals.gate === 'blind' ? 'there are none in this design.' : `${evals.failing} of ${evals.results.length} fall short.`}
 - **Cost:** ${usd(a.tech)} a month for technology (${usd(a.each)} a request)${a.people ? `, and ${usd(a.people)} for people who review` : ''}.

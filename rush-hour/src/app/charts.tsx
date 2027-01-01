@@ -19,7 +19,7 @@ export function Chart({ series, x, y, height = 220, label, goal, zones, at, chil
   useEffect(() => { const ro = new ResizeObserver((e) => setW(Math.max(240, Math.round(e[0]!.contentRect.width)))); if (box.current) ro.observe(box.current); return () => ro.disconnect() }, [])
   const xs = series.flatMap((s) => s.points.map((p) => p[0])), ys = series.flatMap((s) => s.points.map((p) => p[1])).filter(Number.isFinite)
   const x0 = x.min ?? Math.min(...xs), x1 = Math.max(x.max ?? Math.max(...xs), x0 + 1e-9), y0 = y.min ?? Math.min(0, ...ys), y1 = Math.max(y.max ?? Math.max(...ys, goal?.at ?? -Infinity) * 1.08, y0 + 1e-9)
-  const yt = y.log ? logTicks(Math.max(1e-9, y0), y1) : ticks(y0, y1, height < 170 ? 3 : 4), L = Math.max(34, ...yt.map((t) => y.show(t).length * 7.4 + 12)), R = 14, T = 14, B = 30
+  const yt = y.log ? logTicks(Math.max(1e-9, y0), y1) : ticks(y0, y1, height < 170 ? 3 : 4), L = Math.max(34, ...yt.map((t) => y.show(t).length * 7.4 + 12)), R = 14, T = zones?.length ? 26 : 14, B = 30
   const px = (v: number) => L + (x.log ? Math.log(v / x0) / Math.log(x1 / x0) : (v - x0) / (x1 - x0)) * (w - L - R), py = (v: number) => T + (1 - (y.log ? Math.log(Math.max(y0, v) / y0) / Math.log(y1 / y0) : (Math.min(y1, Math.max(y0, v)) - y0) / (y1 - y0))) * (height - T - B)
   const xt = (x.log ? logTicks(x0, x1) : ticks(x0, x1, Math.max(2, Math.floor(w / 110)))).filter((t) => px(t) <= w - R + 1)
   const all = [...new Set(xs)].sort((a, b) => a - b)
@@ -30,7 +30,7 @@ export function Chart({ series, x, y, height = 220, label, goal, zones, at, chil
   return <figure className="chart" ref={box}>
     {series.length > 1 && <ul className="legend">{series.map((s) => <li key={s.name}><i className={cx(s.kind, s.dash && 'dash')} style={{ '--t': s.tone } as never} />{s.name}</li>)}</ul>}
     <div className="plot"><svg width={w} height={height} role="img" aria-label={label} onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover(nearest(e.clientX - r.left)) }} onPointerLeave={() => setHover(null)}>
-      {zones?.map((z) => <g key={z.text + z.from} className="zone"><rect x={px(z.from)} y={T} width={Math.max(2, px(z.to) - px(z.from))} height={height - T - B} /><text x={px(z.from) + 5} y={T + 14}>{z.text}</text></g>)}
+      {zones?.map((z) => <g key={z.text + z.from} className="zone"><rect x={px(z.from)} y={T} width={Math.max(2, px(z.to) - px(z.from))} height={height - T - B} /><text x={Math.min(px(z.from), w - R - z.text.length * 7)} y={T - 8}>{z.text}</text></g>)}
       {yt.map((t) => <g key={t} className="grid"><line x1={L} x2={w - R} y1={py(t)} y2={py(t)} /><text x={L - 8} y={py(t) + 4} textAnchor="end">{y.show(t)}</text></g>)}
       {xt.map((t) => <text key={t} className="tick" x={px(t)} y={height - 9} textAnchor={px(t) > w - 30 ? 'end' : px(t) < L + 14 ? 'start' : 'middle'}>{x.show(t)}</text>)}
       {series.map((s) => s.kind === 'bars' ? <g key={s.name}>{s.points.map(([a, b]) => <rect key={a} x={px(a) - slot / 2} y={Math.min(py(b), py(0))} width={slot} height={Math.max(0.5, Math.abs(py(0) - py(b)))} rx={Math.min(3, slot / 3)} fill={s.tone} opacity={shown !== undefined && shown !== a ? 0.55 : 1} />)}</g>

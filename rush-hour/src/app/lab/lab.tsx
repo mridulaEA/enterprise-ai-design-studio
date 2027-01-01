@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { TARGETS } from '../../engine/exports.ts'
-import { challengesFor } from '../../engine/challenges.ts'
-import { fmt, newDesign, pct, secs, usd } from '../../engine/model.ts'
+import { fmt, near, pct, secs, usd } from '../../engine/model.ts'
 import { meets } from '../../engine/simulate.ts'
 import type { Fault, Shape } from '../../engine/types.ts'
 import { canUndo, designCode, setSlot, startAgain, store, undo, useStore } from '../store.ts'
 import { LineList, loads, TransitMap } from '../map.tsx'
+import { geometry } from '../mapgeo.ts'
 import { href, swap, useRoute } from '../route.ts'
 import { Bar, Choice, Copy, cx, Fact, Pick, Platform, Slide, Status, still, Switch, Tabs } from '../ui.tsx'
-import { useLab, type Lab } from './use.ts'
+import { useChallenges, useLab, type Lab } from './use.ts'
 import { RunTab } from './run.tsx'
 import { LimitsTab } from './limits.tsx'
 import { FixTab } from './fix.tsx'
@@ -32,12 +32,11 @@ export function LabPage({ id }: { id: string }) {
   useEffect(() => { setPick(undefined); setAt(null) }, [id])
   useEffect(() => { if (at === null) return; if (at >= run.moments.length - 1) { const t = setTimeout(() => setAt(null), 900); return () => clearTimeout(t) } const t = setTimeout(() => setAt(at + 1), still() ? 60 : 170); return () => clearTimeout(t) }, [at, run])
   const load = useMemo(() => loads(p, a, moment, run), [p, a, moment, run])
-  const challenges = useMemo(() => challengesFor(s, p, newDesign(s, p, design.target, design.area, design.base, true)), [s, p, design.target, design.area, design.base])
-  const passed = challenges.filter((c) => slot.done.includes(c.id)).length
+  const challenges = useChallenges(s, p, design.target, design.area, design.base), passed = challenges?.filter((c) => slot.done.includes(c.id)).length
   const ok = meets(run, s), over = a.over.length, missing = lab.controls.filter((c) => c.state === 'out').length, no = lab.board.members.filter((m) => m.vote === 'no').length
   const tabs = [
     { id: 'run', name: 'Run', mark: run.duplicates || !ok ? '!' : undefined }, { id: 'limits', name: 'Limits', mark: over || undefined }, { id: 'fix', name: 'Fix' }, { id: 'cost', name: 'Cost' }, { id: 'evals', name: 'Tests', mark: lab.evals.gate === 'blind' ? '?' : lab.evals.failing || undefined },
-    { id: 'govern', name: 'Safeguards', mark: missing || undefined }, { id: 'board', name: 'Board', mark: no || undefined }, { id: 'case', name: 'Business case' }, { id: 'compare', name: 'Compare' }, { id: 'export', name: 'Take it away' }, { id: 'challenges', name: 'Challenges', mark: `${passed}/${challenges.length}` },
+    { id: 'govern', name: 'Safeguards', mark: missing || undefined }, { id: 'board', name: 'Board', mark: no || undefined }, { id: 'case', name: 'Business case' }, { id: 'compare', name: 'Compare' }, { id: 'export', name: 'Take it away' }, { id: 'challenges', name: 'Challenges', mark: challenges ? `${passed}/${challenges.length}` : undefined },
   ]
   const now = tabs.some((t) => t.id === tab) ? tab : 'run'
   const map = { pattern: p, scenario: s, a, load, pick, onPick: (i: string) => setPick((x) => (x === i ? undefined : i)), run, busy: design.load, products: true }
@@ -51,21 +50,21 @@ export function LabPage({ id }: { id: string }) {
         <div className="viewas"><Choice label="View" hide value={list ? 'list' : 'map'} options={[['map', 'Map'], ['list', 'List']] as const} onChange={(v) => store.set({ list: v === 'list' })} />{moment && <output className="clock">{clock(moment.t, run.seconds)}</output>}<div className="row tight tools"><button type="button" className="quiet" disabled={!canUndo(id)} onClick={() => undo(id)}>Undo</button><button type="button" className="quiet" onClick={() => startAgain(id)}>Start again</button><Copy text={() => shareText(id)}>Copy link</Copy></div></div>
         {list ? <LineList {...map} /> : <div className="scroll mapbox"><TransitMap {...map} label={`Map of ${s.title} on ${TARGETS[design.target]}. Choose a station to inspect it.`} /></div>}
       </div>
-      {pick && p.parts[pick] && <aside aria-label="The station you chose"><Station lab={lab} id={pick} close={() => setPick(undefined)} /></aside>}
+      {pick && p.parts[pick] && <aside aria-label="The station you chose" className={geometry(p).at[pick]![0] > geometry(p).w * 0.6 ? 'left' : ''}><Station lab={lab} id={pick} close={() => setPick(undefined)} /></aside>}
     </section>
     <section className="console" aria-label="Controls">
       <div>
         <Slide label="Load" log min={0.1} max={100} value={design.load} onChange={(v) => lab.change((d) => ({ ...d, load: Math.abs(v - 1) < 0.04 ? 1 : v }), 'load')} show={`${fmt(design.load)}× today`} marks={[{ at: 1, text: 'Today' }, ...(Number.isFinite(a.breaksAt) ? [{ at: Math.min(100, a.breaksAt), text: 'Breaks', kind: 'severe' }] : [])]} note={`${fmt(a.work.perDay * design.load)} a day, ${fmt(a.peakRps)} a second at the busiest time`} />
         <Pick label="Traffic" value={slot.shape} options={SHAPES} onChange={(v) => setSlot(id, { shape: v })} />
         <button type="button" className="main go" onClick={() => { if (at === null) { swap('lab', id, 'run'); setAt(0) } else setAt(null) }}>{at === null ? 'Run' : 'Stop'}</button>
-        <p className="verdict" aria-live="polite"><Status is={lab.stale ? 'good' : ok ? 'good' : 'severe'}>{lab.stale ? 'Working it out…' : ok ? 'Meets its goal' : 'Misses its goal'}</Status><span>{(run.okRate * 100).toFixed(run.okRate > 0.999 && run.okRate < 1 ? 2 : 1)}% worked, 95 in 100 within {secs(run.p95)}</span></p>
+        <p className="verdict" aria-live="polite"><Status is={lab.stale ? 'good' : ok ? 'good' : 'severe'}>{lab.stale ? 'Working it out…' : ok ? 'Meets its goal' : 'Misses its goal'}</Status><span>{(run.okRate * 100).toFixed(run.okRate > 0.999 && run.okRate < 1 ? 2 : 1)}% worked, 95 in 100 within {near(run.p95, s.slo.p95)}</span></p>
       </div>
       {(design.faults.length > 0 || design.removed.length > 0) && <ul className="chips">{design.faults.map((f, i) => <li key={`f${i}`}><button type="button" onClick={() => lab.change((d) => ({ ...d, faults: d.faults.filter((_, j) => j !== i) }))}>{a.parts.get(f.part)?.name ?? f.part} is {FAULTS[f.kind]}<span aria-label="Clear this fault">×</span></button></li>)}{design.removed.map((r) => <li key={r}><button type="button" onClick={() => lab.change((d) => ({ ...d, removed: d.removed.filter((x) => x !== r) }))}>{p.parts[r]?.name} is taken out<span aria-label="Put it back">×</span></button></li>)}</ul>}
     </section>
     <Scores lab={lab} />
     <div className="tabbar"><Tabs label="Look at this design" tabs={tabs} now={now} onPick={(t) => swap('lab', id, t)} /></div>
     <div className="band panel" role="tabpanel" id="panel" aria-labelledby={`tab-${now}`} tabIndex={-1}>
-      {now === 'run' ? <RunTab lab={lab} at={moment?.t} /> : now === 'limits' ? <LimitsTab lab={lab} onPick={setPick} /> : now === 'fix' ? <FixTab lab={lab} /> : now === 'cost' ? <CostTab lab={lab} /> : now === 'evals' ? <TestsTab lab={lab} /> : now === 'govern' ? <GovernTab lab={lab} /> : now === 'board' ? <BoardTab lab={lab} /> : now === 'case' ? <CaseTab lab={lab} /> : now === 'compare' ? <CompareTab lab={lab} /> : now === 'export' ? <ExportTab lab={lab} /> : <ChallengesTab lab={lab} list={challenges} />}
+      {now === 'run' ? <RunTab lab={lab} at={moment?.t} /> : now === 'limits' ? <LimitsTab lab={lab} onPick={setPick} /> : now === 'fix' ? <FixTab lab={lab} /> : now === 'cost' ? <CostTab lab={lab} /> : now === 'evals' ? <TestsTab lab={lab} /> : now === 'govern' ? <GovernTab lab={lab} /> : now === 'board' ? <BoardTab lab={lab} /> : now === 'case' ? <CaseTab lab={lab} /> : now === 'compare' ? <CompareTab lab={lab} /> : now === 'export' ? <ExportTab lab={lab} /> : challenges ? <ChallengesTab lab={lab} list={challenges} /> : <p role="status">Setting up the challenges…</p>}
     </div>
   </>
 }

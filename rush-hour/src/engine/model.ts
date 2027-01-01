@@ -84,9 +84,8 @@ function choose(spec: PartSpec, design: Design, scenario: Scenario, options: Pro
     return options.find((p) => p.model!.tier === tier && !!p.model!.selfHosted === wantOwn) ?? options.find((p) => !!p.model!.selfHosted === wantOwn) ?? options.find((p) => p.model!.tier === tier) ?? options[0]!
   }
   if (spec.kind === 'identity') {
-    const staff = options.find((p) => p.id === 'id-staff')
-    if (scenario.audience !== 'customers' && staff) return staff
-    return options.find((p) => p.id !== 'id-staff') ?? options[0]!
+    // Almost every company has a sign-in already, and an AI system should use it. A new one is a choice, with its own price.
+    return options.find((p) => p.id === (scenario.audience === 'customers' ? 'id-customer' : 'id-staff')) ?? options[0]!
   }
   if (spec.kind === 'modelgw' && design.target === 'azure') return options.find((p) => p.id === 'modelgw-aca') ?? options[0]!
   return options[0]!
@@ -149,7 +148,7 @@ export function resolve(scenario: Scenario, pattern: Pattern, design: Design): R
     const calls = requests * part.perRequest
     part.vars = {
       calls, peak: peakRps * part.perRequest, units: 0, hours: HOURS, in: fresh, cached: helper ? 0 : work.tcached * k.promptCache, out: helper ? work.helperOut : work.tout,
-      text: Math.min(2000, (160 + work.tout) / 2), users: work.users * Math.min(1, Math.max(1, design.load)) * design.load, gb: work.gb * (0.5 + design.load / 2), kb: work.kb,
+      text: Math.min(2000, (160 + work.tout) / 2), users: work.users * design.load, gb: work.gb * (0.5 + design.load / 2), kb: work.kb,
       pages: work.pages, minutes: work.minutes, chars: work.chars, reviewMin: work.reviewMin, days: work.daysPerMonth, gpuHours: work.gpuHours, scanGb: work.scanGb, devices: work.devices * design.load,
       ttft: m?.ttftMs ?? 0, tps: m?.tps ?? 1, steps: work.steps,
     }
@@ -355,7 +354,14 @@ export const usd = (x: number) => {
   if (a >= 100) return `${s}$${Math.round(a).toLocaleString('en-US')}`
   if (a >= 1) return `${s}$${a.toFixed(2)}`
   if (a === 0) return '$0'
-  return a >= 0.01 ? `${s}$${a.toFixed(3)}` : `${s}$${+a.toPrecision(2)}`
+  return a >= 0.1 ? `${s}$${a.toFixed(2)}` : a >= 0.01 ? `${s}$${a.toFixed(3)}` : `${s}$${+a.toPrecision(2)}`
 }
 export const secs = (x: number) => (!Number.isFinite(x) ? 'never' : x < 1 ? `${Math.round(x * 1000)} ms` : x < 90 ? `${+x.toFixed(x < 10 ? 1 : 0)} s` : x < 5400 ? `${Math.round(x / 60)} min` : `${+(x / 3600).toFixed(1)} h`)
+/** The same, with more figures when that is the only way to see which side of the goal it falls on. */
+export const near = (x: number, goal: number) => {
+  if (!(x > goal) || secs(x) !== secs(goal)) return secs(x)
+  const [per, unit] = x < 1 ? [0.001, 'ms'] : x < 90 ? [1, 's'] : x < 5400 ? [60, 'min'] : [3600, 'h']
+  for (const d of [1, 2, 3]) if ((x / per).toFixed(d) !== (goal / per).toFixed(d)) return `${(x / per).toFixed(d)} ${unit}`
+  return `just over ${secs(goal)}`
+}
 export { productById }

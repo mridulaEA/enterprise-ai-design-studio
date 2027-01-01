@@ -1,7 +1,7 @@
 import type { Verdict } from './board.ts'
-import type { EvalRun } from './evals.ts'
-import type { Attack, Control } from './governance.ts'
-import { assess, fmt, hasLoop, newDesign, secs, usd, type Assessment } from './model.ts'
+import { runEvals, type EvalRun } from './evals.ts'
+import { attack, type Attack, type Control } from './governance.ts'
+import { assess, fmt, hasLoop, newDesign, near, secs, usd, type Assessment } from './model.ts'
 import { meets, simulate, type Run } from './simulate.ts'
 import type { Design, Pattern, Scenario, Shape } from './types.ts'
 
@@ -13,7 +13,7 @@ export interface Challenge {
   check: (s: State) => { done: boolean; says: string }
 }
 const ran = (s: State, sc: Scenario, needs: (r: Run) => boolean = () => true) => !!s.run && needs(s.run) && meets(s.run, sc)
-const score = (r?: Run) => (r ? `Last run: ${(r.okRate * 100).toFixed(1)}% worked, 95 in 100 within ${secs(r.p95)}.` : 'Press Run to test it.')
+const score = (r: Run | undefined, goal: number) => (r ? `Last run: ${(r.okRate * 100).toFixed(1)}% worked, 95 in 100 within ${near(r.p95, goal)}.` : 'Press Run to test it.')
 
 export function challengesFor(s: Scenario, p: Pattern, base: Design): Challenge[] {
   const plain = newDesign(s, p, base.target, base.area, base.base, true)
@@ -23,7 +23,7 @@ export function challengesFor(s: Scenario, p: Pattern, base: Design): Challenge[
   const out: Challenge[] = []
   const queued = Object.values(p.parts).some((x) => x.kind === 'queue' && x.line === 'request')
   // The first load, above the estimated limit, that really does miss the goal.
-  const busy = [1.6, 2.4, 4, 7].map((x) => Math.max(3, +(start.breaksAt * x).toPrecision(2))).filter((x) => x <= 90).find((load) => !meets(simulate(s, p, { ...plain, load }, { requests: 500 }), s))
+  const busy = [1.6, 2.4, 4, 7].map((x) => Math.max(3, +(start.breaksAt * x).toPrecision(2))).filter((x) => x <= 90).find((load) => !meets(simulate(s, p, { ...plain, load }, { requests: 900 }), s))
 
   if (s.opening) out.push({
     id: 'opening', title: 'Put it right', brief: `${s.opening.why} Get it back to ${s.slo.ok}% within ${secs(s.slo.p95)}, and leave every safeguard in place.`, tab: 'fix',
@@ -33,7 +33,7 @@ export function challengesFor(s: Scenario, p: Pattern, base: Design): Challenge[
       const same = (!s.opening!.faults?.length || (x.run?.faults.length ?? 0) > 0) && x.design.load >= (s.opening!.load ?? 1) * 0.99 && !x.design.removed.length && (!s.opening!.area || x.a.design.area === s.opening!.area)
       const calm = s.opening!.knobs?.warm ? x.design.knobs.warm < 2 : s.opening!.knobs?.stepCap === 0 ? x.design.knobs.stepCap > 0 : true
       const home = s.opening!.area !== 'eu' || x.controls.find((c) => c.id === 'residency')?.state === 'in'
-      return { done: ran(x, s) && same && calm && home && (x.run?.duplicates ?? 0) === 0, says: x.design.removed.length ? `${x.design.removed.length} safeguards are still missing.` : !home ? 'Text can still leave the region.' : !calm ? 'The setting that caused this has not changed.' : (x.run?.duplicates ?? 0) > 0 ? `${x.run!.duplicates} actions still happen twice.` : score(x.run) }
+      return { done: ran(x, s) && same && calm && home && (x.run?.duplicates ?? 0) === 0, says: x.design.removed.length ? `${x.design.removed.length} safeguards are still missing.` : !home ? 'Text can still leave the region.' : !calm ? 'The setting that caused this has not changed.' : (x.run?.duplicates ?? 0) > 0 ? `${x.run!.duplicates} actions still happen twice.` : score(x.run, s.slo.p95) }
     },
   })
   out.push({
@@ -44,12 +44,12 @@ export function challengesFor(s: Scenario, p: Pattern, base: Design): Challenge[
   if (busy) out.push({
     id: 'rush', title: `Hold at ${fmt(busy)} times the load`, brief: `Meet ${s.slo.ok}% within ${secs(s.slo.p95)} at ${fmt(busy)} times today’s load.`, tab: 'fix',
     hint: 'Ask for less before you ask for more: shorter prompts and a cache also make room.', lesson: 'You can raise a limit or need less of it. Needing less is cheaper, and nobody has to agree to it.',
-    opens: { design: { ...plain, load: busy } }, check: (x) => ({ done: ran(x, s) && x.design.load >= busy * 0.99 && !x.design.faults.length, says: x.design.load < busy * 0.99 ? `Set the load to ${fmt(busy)}× first.` : score(x.run) }),
+    opens: { design: { ...plain, load: busy } }, check: (x) => ({ done: ran(x, s) && x.design.load >= busy * 0.99 && !x.design.faults.length, says: x.design.load < busy * 0.99 ? `Set the load to ${fmt(busy)}× first.` : score(x.run, s.slo.p95) }),
   })
   if (main && !queued && !['score', 'recs', 'batch', 'edge', 'stream', 'evalops'].includes(p.id)) out.push({
     id: 'outage', title: 'Lose the model at the worst moment', brief: `${main[1].name} stops for a fifth of the run. Keep the service inside its goal.`, tab: 'fix',
     hint: 'More retries cannot bring back a model that is not there. Somewhere else to go can.', lesson: 'A second route only helps if it was ready before the first one failed, and tested with the same cases.',
-    opens: { design: { ...plain, faults: [{ part: main[0], kind: 'down', from: 0.35, to: 0.55 }] } }, check: (x) => { const hit = x.run?.faults.some((f) => f.part === main[0] && f.kind === 'down' && f.to - f.from >= 0.15); return { done: ran(x, s) && !!hit, says: hit ? score(x.run) : 'Run it with the model down.' } },
+    opens: { design: { ...plain, faults: [{ part: main[0], kind: 'down', from: 0.35, to: 0.55 }] } }, check: (x) => { const hit = x.run?.faults.some((f) => f.part === main[0] && f.kind === 'down' && f.to - f.from >= 0.15); return { done: ran(x, s) && !!hit, says: hit ? score(x.run, s.slo.p95) : 'Run it with the model down.' } },
   })
   const outside = Object.entries(p.parts).find(([, x]) => x.kind === 'external')
   if (outside && JSON.stringify(p.plan).includes('"effect"')) out.push({
@@ -65,7 +65,7 @@ export function challengesFor(s: Scenario, p: Pattern, base: Design): Challenge[
       opens: { design: plain }, check: (x) => { const now = x.a.tech / Math.max(1, x.a.requests), drop = 1 - now / start.each; const worse = x.evals.results.filter((r) => r.expected < r.goal.now - 0.05 && r.expected < r.goal.target); return { done: drop >= cut - 0.001 && !worse.length, says: `${usd(now)} each, ${drop >= 0 ? `${Math.round(drop * 100)}% less` : `${Math.round(-drop * 100)}% more`}.${worse.length ? ` “${worse[0]!.goal.what}” got worse.` : ''}` } },
     })
   }
-  out.push({
+  if (runEvals(s, p, start).gate !== 'open') out.push({
     id: 'gate', title: 'Open the release gate', brief: 'Bring every test up to its target. Do not lower a target to do it.', tab: 'evals',
     hint: 'Read what failed and fix the causes, one round at a time. A bigger model is the expensive way.', lesson: 'Most mistakes come from a few causes. Finding them beats buying a bigger model.',
     opens: { design: plain }, check: (x) => ({ done: x.evals.gate === 'open', says: x.evals.gate === 'blind' ? 'There are no tests in this design.' : x.evals.gate === 'open' ? 'Every test passes.' : `${x.evals.failing} of ${x.evals.results.length} fall short.` }),
@@ -73,13 +73,15 @@ export function challengesFor(s: Scenario, p: Pattern, base: Design): Challenge[
   if (hasLoop(p)) out.push({
     id: 'loop', title: 'Stop a job that never ends', brief: 'The limit on steps has been taken away. Find out what that costs, then put a sensible one back.', tab: 'run',
     hint: 'Look at the slowest 1 in 100, not the average.', lesson: 'Averages hide loops. A limit on steps and a limit on spend are the two cheapest safeguards an agent can have.',
-    opens: { design: { ...plain, knobs: { ...plain.knobs, stepCap: 0 } } }, check: (x) => { const st = start.work.steps; const ok = x.design.knobs.stepCap >= st && x.design.knobs.stepCap <= st * 2 + 1; return { done: ok && ran(x, s), says: x.design.knobs.stepCap === 0 ? 'There is still no limit.' : ok ? score(x.run) : `${x.design.knobs.stepCap} steps. The average job needs ${fmt(st)}.` } },
+    opens: { design: { ...plain, knobs: { ...plain.knobs, stepCap: 0 } } }, check: (x) => { const st = start.work.steps; const ok = x.design.knobs.stepCap >= st && x.design.knobs.stepCap <= st * 2 + 1; return { done: ok && ran(x, s), says: x.design.knobs.stepCap === 0 ? 'There is still no limit.' : ok ? score(x.run, s.slo.p95) : `${x.design.knobs.stepCap} steps. The average job needs ${fmt(st)}.` } },
   })
+  // Some attacks are only stopped by promises, such as a named owner. Parts cannot answer those, so they do not count here.
+  const beyond = new Set(attack(start).filter((t) => t.outcome === 'through').map((t) => t.id))
   const bare = Object.entries(p.parts).filter(([, x]) => !x.core).map(([id]) => id), money = Math.max(50, +(start.tech * 2 * 1.35).toPrecision(2))
   out.push({
-    id: 'brief', title: 'Build it from almost nothing', brief: `Every part that can be left out has been. Build it back so that it holds at twice the load, no practice attack gets through, and it costs less than ${usd(money)} a month.`, tab: 'limits',
+    id: 'brief', title: 'Build it from almost nothing', brief: `Every part that can be left out has been. Build it back so that it holds at twice the load, every attack that a part can stop is stopped, and it costs less than ${usd(money)} a month.`, tab: 'limits',
     hint: 'Choose the dotted stations one at a time. Ask of each one: what goes wrong without it?', lesson: 'Every part has to earn its place. If you cannot say what breaks without it, leave it out.',
-    opens: { design: { ...plain, load: 2, removed: bare } }, check: (x) => { const bad = x.attacks.filter((t) => t.outcome === 'through' && t.id !== 'supply').length, cheap = x.a.tech <= money; return { done: ran(x, s) && x.design.load >= 1.99 && !bad && cheap && x.design.removed.length < bare.length, says: x.design.load < 1.99 ? 'Set the load to 2× first.' : bad ? `${bad} attacks still get through.` : !cheap ? `It costs ${usd(x.a.tech)}, which is over the budget.` : score(x.run) } },
+    opens: { design: { ...plain, load: 2, removed: bare } }, check: (x) => { const bad = x.attacks.filter((t) => t.outcome === 'through' && !beyond.has(t.id)).length, cheap = x.a.tech <= money; return { done: ran(x, s) && x.design.load >= 1.99 && !bad && cheap && x.design.removed.length < bare.length, says: x.design.load < 1.99 ? 'Set the load to 2× first.' : bad ? `${bad} ${bad === 1 ? 'attack still gets' : 'attacks still get'} through.` : !cheap ? `It costs ${usd(x.a.tech)}, which is over the budget.` : score(x.run, s.slo.p95) } },
   })
   out.push({
     id: 'board', title: 'Win over the review board', brief: 'Nine people read the same evidence. Leave nobody saying no.', tab: 'board',

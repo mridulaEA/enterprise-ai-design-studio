@@ -21,4 +21,5 @@ const SHARED: Record<string, EvalGoal[]> = {
   stream: [g('Explanation uses real readings', 98, 95.6, 'model', 250), g('Alarms for each shift inside the limit', 95, 91, 'code', 90)],
   evalops: [g('Judge agrees with people', 90, 87.5, 'people', 200), g('Same result when run again', 97, 95, 'code', 150)],
 }
-export const evalPlan = (s: Scenario): EvalGoal[] => [...s.evals, ...(SHARED[s.pattern] ?? [])]
+/** A scenario's own version of a test wins over the shared one. */
+export const evalPlan = (s: Scenario): EvalGoal[] => [...s.evals, ...(SHARED[s.pattern] ?? []).filter((g) => !s.evals.some((e) => e.what === g.what))]

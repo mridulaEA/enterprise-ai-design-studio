@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { attack } from '../../engine/governance.ts'
 import { candidates } from '../../engine/fixes.ts'
-import { assess, fmt, newDesign, pct, secs } from '../../engine/model.ts'
+import { assess, fmt, newDesign, pct, near, secs } from '../../engine/model.ts'
 import { meets, simulate } from '../../engine/simulate.ts'
 import type { Design } from '../../engine/types.ts'
 import { drills, type Drill } from '../../library/drills.ts'
@@ -18,8 +18,8 @@ export function OnCall({ id }: { id: string }) {
   const d = drills.find((x) => x.id === id), best = useStore((s) => s.drills)
   if (d) return <Shift key={d.id} d={d} />
   const done = drills.filter((x) => best[x.id] !== undefined)
-  return <><header className="band slim"><h1>On call</h1><p className="lead">{drills.length} nights when something is wrong. Looking costs time. So does guessing. {done.length > 0 && `You have worked ${done.length}, with an average of ${Math.round(done.reduce((n, x) => n + best[x.id]!, 0) / done.length)} points.`}</p></header>
-    <section className="night departures"><div className="band slim"><ol>{drills.map((x) => <li key={x.id}><a href={href('oncall', x.id)}><span className="first when">{x.clock}</span><span className="what"><b>{x.title}</b><small>{x.alert}</small></span><span className="where">{scenarioById.get(x.scenario)!.title}<small>{scenarioById.get(x.scenario)!.sector}</small></span><span className="state">{best[x.id] === undefined ? <Status is="severe">Ringing</Status> : <Status is="good">{best[x.id]} points</Status>}</span></a></li>)}</ol></div></section></>
+  return <><header className="band slim"><h1>On call</h1><p className="lead">{drills.length} calls, each with one hidden cause. Looking costs time. So does guessing. {done.length > 0 && `You have worked ${done.length}, with an average of ${Math.round(done.reduce((n, x) => n + best[x.id]!, 0) / done.length)} points.`}</p></header>
+    <section className="night departures"><div className="band slim"><ol>{drills.map((x) => <li key={x.id} className="calls"><a href={href('oncall', x.id)}><span className="first when">{x.clock}</span><span className="what"><b>{x.title}</b><small>{x.alert}</small></span><span className="where">{scenarioById.get(x.scenario)!.title}<small>{scenarioById.get(x.scenario)!.sector}</small></span><span className="state">{best[x.id] === undefined ? <Status is="severe">Ringing</Status> : <Status is="good">{best[x.id]} points</Status>}</span></a></li>)}</ol></div></section></>
 }
 /** Did the change really help? The run decides, except where the drill is about something a run cannot see. */
 function outcome(d: Drill, design: Design, before: number) {
@@ -27,7 +27,7 @@ function outcome(d: Drill, design: Design, before: number) {
   if (d.also === 'duplicates') return { run, fixed: run.duplicates === 0, says: run.duplicates ? `${run.duplicates} actions still happened twice.` : `No action happened twice. Before, ${before} did.` }
   if (d.also === 'loops') return { run, fixed: design.knobs.stepCap > 0 && design.knobs.stepCap < 60, says: design.knobs.stepCap > 0 && design.knobs.stepCap < 60 ? `No job can take more than ${design.knobs.stepCap} steps now.` : 'Jobs can still go on for ever.' }
   if (d.also === 'safeguard') { const t = attack(a).find((x) => x.id === 'hidden'); return { run, fixed: !!t && t.outcome !== 'through', says: t && t.outcome !== 'through' ? `A hidden order now gets through ${pct(t.gets)} of the time, and cannot do much when it does.` : 'The same email would work again tomorrow.' } }
-  return { run, fixed: meets(run, s), says: `${(run.okRate * 100).toFixed(1)}% worked, and 95 in 100 within ${secs(run.p95)}.` }
+  return { run, fixed: meets(run, s), says: `${(run.okRate * 100).toFixed(1)}% worked, and 95 in 100 within ${near(run.p95, s.slo.p95)}.` }
 }
 function Shift({ d }: { d: Drill }) {
   const s = scenarioById.get(d.scenario)!, p = patternById.get(s.pattern)!, list = useStore((x) => x.list)
@@ -45,7 +45,7 @@ function Shift({ d }: { d: Drill }) {
   return <><header className="band slim night alert"><div className="row between"><div><p className="soft"><a href={href('oncall')}>On call</a>, {s.title}</p><h1>{d.title}</h1><p className="lead">{d.alert}</p></div><output className="bigclock" aria-label={`The time is ${now}`}>{now}</output></div></header>
     <div className="band"><div className="gap big">
       <div className="pair"><div><h2>Requests</h2><Chart label="Requests in the last hour" x={{ show: (v) => clock(v, run.seconds), label: 'Time', min: 0, max: run.seconds }} y={{ show: fmt, label: 'Requests' }} series={[{ name: 'Worked', kind: 'area', tone: 'var(--request)', points: run.moments.map((x) => [x.t, x.ok]) }, { name: 'Did not work', kind: 'area', tone: 'var(--severe)', points: run.moments.map((x) => [x.t, x.bad]) }]} table={false} /></div>
-        <dl className="facts"><Fact name="Worked">{(run.okRate * 100).toFixed(1)}%</Fact><Fact name="95 in 100 within" note={`usually ${secs(s.slo.p95)} or less`}>{secs(run.p95)}</Fact><Fact name="Slowest 1 in 100">{secs(run.p99)}</Fact><Fact name="Load">{design.load > 1.05 ? `${fmt(design.load)}× normal` : 'Normal'}</Fact></dl></div>
+        <dl className="facts"><Fact name="Worked">{(run.okRate * 100).toFixed(1)}%</Fact><Fact name="95 in 100 within" note={`usually ${secs(s.slo.p95)} or less`}>{near(run.p95, s.slo.p95)}</Fact><Fact name="Slowest 1 in 100">{secs(run.p99)}</Fact><Fact name="Load">{design.load > 1.05 ? `${fmt(design.load)}× normal` : 'Normal'}</Fact></dl></div>
       <div className="gap"><h2>Look around</h2><p>Each station costs two minutes. Each report costs three.</p>{list ? <LineList {...parts} /> : <div className="scroll mapbox"><TransitMap {...parts} run={run} moving={false} /></div>}
         {pick && stats && <div className="note" aria-live="polite"><h3>{name(pick)}</h3><dl className="facts wide"><Fact name="Calls">{fmt(stats.calls)}</Fact><Fact name="Failed">{fmt(stats.failed)}</Fact><Fact name="Turned work away">{fmt(stats.turnedAway)}</Fact>{stats.units > 0 && <><Fact name="Slots in use">{pct(stats.busy)}</Fact><Fact name="Longest line">{fmt(stats.queueMax)}</Fact></>}<Fact name="Each use normally takes">{secs((a.parts.get(pick)?.ms ?? 0) / 1000)}</Fact><Fact name="In this run">{secs((() => { const l = run.traces.flatMap((t) => t.spans.filter((x) => x.part === pick)); return l.length ? l.reduce((n, x) => n + x.took, 0) / l.length : 0 })())}</Fact></dl></div>}
         {pick && !stats && <p className="note">{name(pick)} is not part of the system any more.</p>}

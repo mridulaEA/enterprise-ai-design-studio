@@ -90,9 +90,10 @@ export const products: Product[] = [
   product('edge-open', 'Ingress with a web firewall', 'Open source', 'edge', ['neutral', 'hybrid'], 'An open-source gateway and rule set you run yourself.', '7', [line('Server share', '2*hours', az('d4_h', 1 / 4, 'vCPU-hour'))], { open: true }),
 
   product('id-staff', 'Company sign-in', 'Already in place', 'identity', all, 'The sign-in your staff already use. Brings their groups with it.', '12', [line('Licences', '0', free)]),
-  product('id-cognito', 'Amazon Cognito', 'AWS', 'identity', ['aws', 'hybrid'], 'Sign-in for customers.', '18', [line('People signing in', 'users', aw('cognito_mau'), 10000)], { caps: [secs('Sign-ins', 120, 'vendor', { use: 'peak*0.2', source: q.cognito, raise: [400, 1000] })] }),
-  product('id-entra', 'Entra External ID', 'Azure', 'identity', ['azure'], 'Sign-in for customers and partners.', '18', [line('People signing in', 'users', guess(0.01625, 'monthly user'), 50000)]),
-  product('id-gcp', 'Identity Platform', 'Google Cloud', 'identity', ['gcp'], 'Sign-in for customers.', '18', [line('People signing in', 'users', gc('mau'), 50000)]),
+  product('id-customer', 'Customer sign-in', 'Already in place', 'identity', all, 'The sign-in your website or app already has. The assistant takes each person’s identity from it, so it adds nothing to the bill.', '14', [line('Licences', '0', free)]),
+  product('id-cognito', 'Amazon Cognito', 'AWS', 'identity', ['aws', 'hybrid'], 'A new sign-in for customers. Paid by the person, so count only people who really sign in.', '18', [line('People signing in', 'users', aw('cognito_mau'), 10000)], { caps: [secs('Sign-ins', 120, 'vendor', { use: 'peak*0.2', source: q.cognito, raise: [400, 1000] })] }),
+  product('id-entra', 'Entra External ID', 'Azure', 'identity', ['azure'], 'A new sign-in for customers and partners. Paid by the person.', '18', [line('People signing in', 'users', guess(0.01625, 'monthly user'), 50000)]),
+  product('id-gcp', 'Identity Platform', 'Google Cloud', 'identity', ['gcp'], 'A new sign-in for customers. Paid by the person.', '18', [line('People signing in', 'users', gc('mau'), 50000)]),
   product('id-open', 'Open-source sign-in server', 'Open source', 'identity', ['neutral', 'hybrid'], 'Runs on your own cluster, with no fee per person.', '16', [line('Server share', '4*hours', az('d4_h', 1 / 4, 'vCPU-hour'))], { open: true }),
 
   ...contained('app', 'Application', 40, 2, '18', 'Runs your own code.'),

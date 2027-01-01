@@ -1,4 +1,4 @@
-import { assess, num, resolve, secs, tokensPerCall, type Part } from './model.ts'
+import { assess, num, resolve, near, secs, tokensPerCall, type Part } from './model.ts'
 import { evaluate } from './formula.ts'
 import { rank, Random, sorted } from './stats.ts'
 import type { Call, Design, Fault, Kind, Pattern, Scenario, Shape } from './types.ts'
@@ -15,6 +15,8 @@ export interface PartStats { calls: number; attempts: number; failed: number; tu
 export interface Moment { t: number; offered: number; ok: number; bad: number; p95: number; busy: Record<string, number>; queue: Record<string, number> }
 export interface Run {
   seconds: number; seed: number; shape: Shape; faults: Fault[]
+  /** How many real requests each one followed stands for. One, except in very busy systems. */
+  each: number
   requests: number; ok: number; late: number; failed: number; limited: number; okRate: number
   p50: number; p95: number; p99: number; mean: number
   offered: number; goodput: number
@@ -23,6 +25,12 @@ export interface Run {
   story: string[]
 }
 export interface RunOptions { seed?: number; shape?: Shape; requests?: number; faults?: Fault[]; seconds?: number }
+
+/**
+ * A busy system sees thousands of requests a second. Past this many, each request followed stands for several,
+ * and every part keeps the same share of its room, so lines form at the same load. It keeps a run well under a second.
+ */
+const MOST = 12_000
 
 const SOFT = new Set<Kind>(['cache', 'rerank', 'monitor', 'trace', 'evals'])
 const RETRIED = new Set<Kind>(['model', 'tools', 'external', 'embed', 'vector', 'guard', 'db', 'ocr', 'stt', 'tts', 'warehouse', 'graph', 'scorer', 'features', 'files', 'sandbox', 'queue', 'workflow', 'policy', 'modelgw', 'rerank'])
@@ -68,8 +76,8 @@ class Station {
   busy = 0; units: number; coming = 0
   private line: ((wait: number) => void)[] = []; private since: number[] = []; private head = 0
   waitSum = 0; waitMax = 0; waits = 0; queueMax = 0; busyArea = 0; slotArea = 0; private last = 0; quiet = 0; private markBusy = 0; private markAt = 0
-  private clock: Clock; readonly per: number
-  constructor(clock: Clock, units: number, per: number) { this.clock = clock; this.units = units; this.per = per }
+  private clock: Clock; readonly per: number; private deep: number
+  constructor(clock: Clock, units: number, per: number, deep: number) { this.clock = clock; this.units = units; this.per = per; this.deep = deep }
   get slots() { return Math.max(1, Math.round(this.units * this.per)) }
   get waitingNow() { return this.line.length - this.head }
   private tally() { const dt = this.clock.now - this.last; this.busyArea += dt * this.busy; this.slotArea += dt * this.slots; this.last = this.clock.now }
@@ -77,7 +85,7 @@ class Station {
   enter(resume: (wait: number) => void) {
     this.tally()
     if (this.busy < this.slots) { this.busy++; this.waits++; resume(0); return }
-    if (this.waitingNow >= Math.max(400, this.slots * 25)) { resume(-1); return }
+    if (this.waitingNow >= Math.max(this.deep, this.slots * 25)) { resume(-1); return }
     this.line.push(resume); this.since.push(this.clock.now)
     this.queueMax = Math.max(this.queueMax, this.waitingNow)
   }
@@ -126,8 +134,9 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
   const r = resolve(scenario, pattern, design)
   const sized = assess(scenario, pattern, design)
   const k = design.knobs
-  const rate = Math.max(1e-6, r.peakRps)
-  const seconds = options.seconds ?? Math.min(4 * 3600, Math.max(rate * 60 > 30000 ? Math.max(8, 30000 / rate) : 60, want / rate))
+  const real = Math.max(1e-6, r.peakRps)
+  const seconds = options.seconds ?? Math.min(4 * 3600, Math.max(real * 60 > 30000 ? Math.max(8, 30000 / real) : 60, want / real))
+  const each = Math.max(1, Math.ceil(real * seconds / MOST)), rate = real / each
   const end = seconds * 1000
   const rand = new Random(seed)
   const clock = new Clock()
@@ -142,18 +151,18 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
   for (const part of r.parts.values()) {
     const s = sized.parts.get(part.id)!
     const l: Live = { part: { ...part, product: s.product, holdMs: s.holdMs, minUnits: s.minUnits, maxUnits: s.maxUnits }, buckets: [], calls: 0, attempts: 0, failed: 0, away: 0, recent: [], openUntil: 0 }
-    if (part.product.scale) l.station = new Station(clock, Math.max(s.minUnits, Math.min(s.maxUnits, Math.ceil(s.peakUnits * Math.min(1, start + 0.1)))), part.slots)
+    if (part.product.scale) l.station = new Station(clock, Math.max(s.minUnits, Math.min(s.maxUnits, Math.ceil(s.peakUnits * Math.min(1, start + 0.1)))), part.slots / each, Math.ceil(400 / each))
     const one = { ...part.vars, peak: 1 }
     const m = part.product.model
     if (m && Number.isFinite(m.tpm)) {
       const weight = Math.max(1, tokensPerCall(part, k) * (1 - k.batchShare))
-      l.buckets.push(new Bucket(s.tokens!.now / 60, 20, weight))
-      if (k.spare) l.spareBucket = new Bucket(s.tokens!.now / k.routes / 60, 20, weight)
+      l.buckets.push(new Bucket(s.tokens!.now / 60 / each, 20, weight))
+      if (k.spare) l.spareBucket = new Bucket(s.tokens!.now / k.routes / 60 / each, 20, weight)
     }
     ;(part.product.caps ?? []).forEach((c, i) => {
       if (!c.rejects) return
       const weight = evaluate(c.use, one)
-      if (weight > 0) l.buckets.push(new Bucket(s.caps[i]!.now, 5, weight))
+      if (weight > 0) l.buckets.push(new Bucket(s.caps[i]!.now / each, 5, weight))
     })
     live.set(part.id, l)
   }
@@ -172,7 +181,8 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
   const close = (q: Req, outcome: Outcome) => {
     const t = clock.now - q.at
     count[outcome]++
-    const b = boxOf(clock.now)
+    // Counted where the request began, so a moment shows what became of the people who arrived in it.
+    const b = boxOf(q.at)
     if (outcome === 'ok') { b.ok++; b.took.push(t); took.push(t) } else b.bad++
     if (q.spans) traces.push({ id: q.id, at: q.at / 1000, took: t / 1000, outcome, spans: q.spans })
   }
@@ -325,7 +335,7 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
     for (const l of live.values()) {
       const st = l.station, scale = l.part.product.scale
       if (!st || !scale || scale.delayS <= 0) continue
-      const need = Math.ceil((st.recentBusy() / 0.68 + st.waitingNow * 0.5) / l.part.slots)
+      const need = Math.ceil((st.recentBusy() / 0.68 + st.waitingNow * 0.5) / st.per)
       let room = l.part.maxUnits
       if (l.part.pool) for (const o of live.values()) if (o !== l && o.part.pool === l.part.pool && o.station) room -= o.station.units + o.station.coming
       const want = Math.max(l.part.minUnits, Math.min(need, Math.max(st.units, room)))
@@ -362,9 +372,9 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
   }
   const finished = count.ok + count.late + count.failed + count.limited
   const run: Run = {
-    seconds, seed, shape, faults, requests: finished, ...count, okRate: finished ? count.ok / finished : 1,
+    seconds, seed, shape, faults, each, requests: finished, ...count, okRate: finished ? count.ok / finished : 1,
     p50: rank(all, 0.5) / 1000, p95: rank(all, 0.95) / 1000, p99: rank(all, 0.99) / 1000, mean: all.length ? all.reduce((a, b) => a + b, 0) / all.length / 1000 : 0,
-    offered: requests / seconds, goodput: count.ok / seconds, duplicates, deferred, wasted: modelCalls ? modelWaste / modelCalls : 0, attemptsPerCall: calls ? attempts / calls : 1,
+    offered: requests * each / seconds, goodput: count.ok * each / seconds, duplicates: duplicates * each, deferred: deferred * each, wasted: modelCalls ? modelWaste / modelCalls : 0, attemptsPerCall: calls ? attempts / calls : 1,
     moments, parts, traces: traces.sort((a, b) => a.at - b.at), story: [],
   }
   run.story = tell(run, scenario, r.parts, k.timeoutS)
@@ -399,7 +409,7 @@ function tell(run: Run, scenario: Scenario, parts: Map<string, Part>, patience: 
   if (run.deferred > 0) lines.push(`${run.deferred} request${run.deferred === 1 ? '' : 's'} used the last known copy, or left a change waiting in line until the system came back.`)
   const goal = scenario.slo
   const met = meets(run, scenario)
-  lines.push(`${(run.okRate * 100).toFixed(run.okRate > 0.999 ? 2 : 1)}% of requests worked, and 95 in 100 finished within ${secs(run.p95)}. ${met ? 'That meets the target.' : `The target is ${goal.ok}% within ${secs(goal.p95)}, so this falls short.`}`)
+  lines.push(`${(run.okRate * 100).toFixed(run.okRate > 0.999 ? 2 : 1)}% of requests worked, and 95 in 100 finished within ${near(run.p95, goal.p95)}. ${met ? 'That meets the target.' : `The target is ${goal.ok}% within ${secs(goal.p95)}, so this falls short.`}`)
   return lines
 }
 /** A short run cannot prove 99.95%. This allows for the luck of the draw, so one failure in a thousand does not sink a good design. */

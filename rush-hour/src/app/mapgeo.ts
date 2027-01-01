@@ -3,9 +3,9 @@ import type { Call, Line, Pattern } from '../engine/types.ts'
 /** Turns a pattern into a transit map: each line runs through its stations, bends at 45°, and joins the others where one part calls another. */
 export type Pt = [number, number]
 export interface Track { line: Line; from: string; to: string; pts: Pt[]; d: string; join: boolean }
-export interface Geo { w: number; h: number; at: Record<string, Pt>; tracks: Track[]; hubs: Set<string>; side: Record<string, 'below' | 'above' | 'left' | 'right' | 'corner'>; signs: { line: Line; id: string; x: number; y: number; w: number; text: string }[]; route: (stops: string[]) => Pt[] }
+export interface Geo { w: number; h: number; at: Record<string, Pt>; tracks: Track[]; hubs: Set<string>; side: Record<string, 'below' | 'above' | 'left' | 'right' | 'corner'>; signs: { line: Line; id: string; x: number; y: number; w: number; text: string }[]; route: (stops: string[]) => Pt[]; joins: (ids: ReadonlySet<string>) => Set<number> }
 export const X = 116, Y = 66
-const PAD = { l: 62, r: 128, t: 62, b: 66 }
+const PAD = { l: 76, r: 128, t: 62, b: 66 }
 const LINES: Line[] = ['background', 'control', 'knowledge', 'action', 'request']
 const far = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
@@ -100,26 +100,28 @@ export function geometry(p: Pattern): Geo {
     for (const s of ['below', 'above', 'corner', 'right', 'left'] as const) { const [x0, y0, x1, y1] = boxes[s](x, y, r), hit = near.filter((q) => q[0] > x0 && q[0] < x1 && q[1] > y0 && q[1] < y1).length + (x0 < 0 ? 40 : 0) + ids.filter((k) => k !== i && at[k]![0] > x0 - 10 && at[k]![0] < x1 + 10 && at[k]![1] > y0 - 10 && at[k]![1] < y1 + 10).length * 20; if (hit < least) { least = hit; best = s } }
     side[i] = best
   }
-  const near = new Map<string, { to: string; pts: Pt[]; len: number }[]>()
-  for (const t of tracks) { const len = t.pts.reduce((n, q, i) => (i ? n + far(q, t.pts[i - 1]!) : 0), 0); near.set(t.from, [...(near.get(t.from) ?? []), { to: t.to, pts: t.pts, len }]); near.set(t.to, [...(near.get(t.to) ?? []), { to: t.from, pts: [...t.pts].reverse(), len }]) }
-  const legs = new Map<string, Pt[]>()
+  const near = new Map<string, { to: string; pts: Pt[]; len: number; n: number }[]>()
+  for (const [n, t] of tracks.entries()) { const len = t.pts.reduce((n, q, i) => (i ? n + far(q, t.pts[i - 1]!) : 0), 0); near.set(t.from, [...(near.get(t.from) ?? []), { to: t.to, pts: t.pts, len, n }]); near.set(t.to, [...(near.get(t.to) ?? []), { to: t.from, pts: [...t.pts].reverse(), len, n }]) }
+  const legs = new Map<string, Pt[]>(), used = new Map<string, number[]>()
   const leg = (a: string, b: string): Pt[] => {
     const key = `${a}>${b}`, known = legs.get(key)
     if (known) return known
-    const dist = new Map<string, number>([[a, 0]]), from = new Map<string, { prev: string; pts: Pt[] }>(), open = new Set([a])
+    const dist = new Map<string, number>([[a, 0]]), from = new Map<string, { prev: string; pts: Pt[]; n: number }>(), open = new Set([a])
     while (open.size) {
       let u = '', d = Infinity
       for (const o of open) if (dist.get(o)! < d) { u = o; d = dist.get(o)! }
       open.delete(u)
       if (u === b) break
-      for (const e of near.get(u) ?? []) if (d + e.len < (dist.get(e.to) ?? Infinity)) { dist.set(e.to, d + e.len); from.set(e.to, { prev: u, pts: e.pts }); open.add(e.to) }
+      for (const e of near.get(u) ?? []) if (d + e.len < (dist.get(e.to) ?? Infinity)) { dist.set(e.to, d + e.len); from.set(e.to, { prev: u, pts: e.pts, n: e.n }); open.add(e.to) }
     }
-    const out: Pt[] = []
-    for (let u = b; u !== a;) { const f = from.get(u); if (!f) { legs.set(key, [at[a]!, at[b]!]); return [at[a]!, at[b]!] } out.unshift(...f.pts); u = f.prev }
-    legs.set(key, out)
+    const out: Pt[] = [], through: number[] = []
+    for (let u = b; u !== a;) { const f = from.get(u); if (!f) { legs.set(key, [at[a]!, at[b]!]); return [at[a]!, at[b]!] } out.unshift(...f.pts); through.push(f.n); u = f.prev }
+    legs.set(key, out); used.set(key, through)
     return out
   }
-  const geo: Geo = { w, h, at, tracks, hubs, side, signs: signs(p, at, tracks, w, side), route: (stops) => stops.slice(1).flatMap((s, i) => leg(stops[i]!, s)) }
+  const geo: Geo = { w, h, at, tracks, hubs, side, signs: signs(p, at, tracks, w, side), route: (stops) => stops.slice(1).flatMap((s, i) => leg(stops[i]!, s)),
+    // The tracks needed to join up a few stations, including the stretches that run past closed ones.
+    joins: (some) => { const list = ids.filter((i) => some.has(i)), out = new Set<number>(); for (const i of list.slice(1)) { leg(list[0]!, i); for (const n of used.get(`${list[0]!}>${i}`) ?? []) out.add(n) } tracks.forEach((t, n) => { if (some.has(t.from) && some.has(t.to)) out.add(n) }); return out } }
   memo.set(p, geo)
   return geo
 }

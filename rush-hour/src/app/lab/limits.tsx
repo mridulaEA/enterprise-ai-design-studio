@@ -20,7 +20,7 @@ export function LimitsTab({ lab, onPick }: { lab: Lab; onPick: (id: string) => v
       <div className="gap"><Head title="Find the real breaking point">The table is arithmetic. This runs the system again and again, at different loads, until it misses its goal.</Head>
         {limit.busy ? <Progress done={limit.done} of={limit.of} text={`Trying a load, ${limit.done} so far`} /> : <button type="button" className="main" onClick={() => limit.start(findLimit(s, p, design, { shape: slot.shape }))}>{limit.result ? 'Search again' : 'Search for it'}</button>}
         {limit.result && !limit.busy && <><p className="lead">{limit.result.fails === 'nothing' ? 'It held at a hundred times today’s load.' : limit.result.load === 0 ? 'It misses its goal even at a small part of today’s load.' : <>It holds up to <strong>{fmt(limit.result.load)}×</strong>. After that, {limit.result.fails === 'slow' ? 'it gets too slow' : 'requests start to fail'}.</>}</p>
-          <Chart height={190} label="Share of requests that worked at each load tried" x={{ log: true, show: (v) => `${fmt(v)}×`, label: 'Load' }} y={{ min: 0, max: 1, show: pct, label: 'Worked' }} series={[{ name: 'Worked', kind: 'line', tone: 'var(--request)', points: limit.result.tried.map((t) => [t.load, t.okRate]) }, { name: 'Met the goal', kind: 'dots', tone: 'var(--good)', points: limit.result.tried.filter((t) => t.ok).map((t) => [t.load, t.okRate]) }, { name: 'Missed it', kind: 'dots', tone: 'var(--severe)', points: limit.result.tried.filter((t) => !t.ok).map((t) => [t.load, t.okRate]) }]} /></>}
+          <Tried limit={limit.result} goal={s.slo.p95} /></>}
       </div>
       <div className="gap"><Head title="Find the weakest part">Takes each part away for a fifth of the run, one at a time, and counts who notices.</Head>
         {weak.busy ? <Progress done={weak.done} of={weak.of} text={`Stopping part ${weak.done} of ${weak.of}`} /> : <button type="button" className="main" onClick={() => weak.start(weakPoints(s, p, design, { shape: slot.shape }))}>{weak.result ? 'Try again' : 'Stop them one by one'}</button>}
@@ -28,4 +28,10 @@ export function LimitsTab({ lab, onPick }: { lab: Lab; onPick: (id: string) => v
       </div>
     </div>
   </div>
+}
+/** Shows whichever of the two goals broke first: how many worked, or how long they took. */
+function Tried({ limit, goal }: { limit: Limit; goal: number }) {
+  const slow = limit.fails === 'slow', of = (t: Limit['tried'][number]): [number, number] => [t.load, slow ? t.p95 : t.okRate], top = Math.min(goal * 4, Math.max(goal * 1.5, ...limit.tried.map((t) => t.p95)))
+  return <Chart height={200} label={slow ? 'How long 95 in 100 took at each load tried' : 'Share of requests that worked at each load tried'} x={{ log: true, show: (v) => `${fmt(v)}×`, label: 'Load' }} y={{ min: 0, max: slow ? top : 1, show: slow ? secs : pct, label: slow ? 'Time' : 'Worked' }} goal={slow ? { at: goal, text: `The goal: ${secs(goal)}` } : undefined}
+    series={[{ name: slow ? '95 in 100 within' : 'Worked', kind: 'line', tone: 'var(--request)', points: limit.tried.map(of) }, { name: 'Met the goal', kind: 'dots', tone: 'var(--good)', points: limit.tried.filter((t) => t.ok).map(of) }, { name: 'Missed it', kind: 'dots', tone: 'var(--severe)', points: limit.tried.filter((t) => !t.ok).map(of) }]} />
 }

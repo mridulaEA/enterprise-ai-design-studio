@@ -2,7 +2,7 @@ import type { EvalRun } from './evals.ts'
 import type { Attack, Control, Tiering } from './governance.ts'
 import { readiness } from './governance.ts'
 import type { Case } from './finance.ts'
-import { fmt, pct, secs, usd, type Assessment } from './model.ts'
+import { fmt, pct, near, secs, usd, type Assessment } from './model.ts'
 import { meets, type Run } from './simulate.ts'
 import { mistakes, countsMistakes } from './evals.ts'
 
@@ -40,7 +40,7 @@ function points(role: Role, e: Evidence): Point[] {
   switch (role) {
     case 'cio':
       out.push(c.payback ? plus(3, `It pays for itself in about ${c.payback} months, on careful guesses.`, 'case') : minus(3, `On careful guesses it does not pay for itself in ${c.terms.months} months.`, 'case', 'Find more value, more users or a cheaper design.'))
-      out.push(ok ? plus(3, `It meets its goal: ${(run.okRate * 100).toFixed(1)}% worked, and 95 in 100 within ${secs(run.p95)}.`, 'run') : minus(3, `It misses its goal: ${(run.okRate * 100).toFixed(1)}% worked, and 95 in 100 within ${secs(run.p95)}.`, 'run', 'Open Fix and find a plan that holds.', true))
+      out.push(ok ? plus(3, `It meets its goal: ${(run.okRate * 100).toFixed(1)}% worked, and 95 in 100 within ${near(run.p95, s.slo.p95)}.`, 'run') : minus(3, `It misses its goal: ${(run.okRate * 100).toFixed(1)}% worked, and 95 in 100 within ${near(run.p95, s.slo.p95)}.`, 'run', 'Open Fix and find a plan that holds.', true))
       out.push(good('owner') ? plus(2, 'There is one named owner.', 'govern') : minus(2, 'Nobody is named as the owner.', 'govern', 'Name one person.'))
       out.push(ctrl('training') && (good('training') ? plus(1, 'People will be trained before it starts.', 'govern') : minus(1, 'There is no plan to train the people who will use it.', 'govern', 'Plan two hours for each person.')))
       break
@@ -77,7 +77,7 @@ function points(role: Role, e: Evidence): Point[] {
       break
     case 'product':
       out.push(evals.gate === 'open' ? plus(4, 'It passes every test.', 'evals') : evals.gate === 'blind' ? minus(4, 'There are no tests, so nobody knows how good it is.', 'evals', 'Put the release tests back.', true) : minus(4, `${evals.failing} of ${evals.results.length} tests fall short. The worst is “${[...evals.results].sort((x, y) => x.score - x.goal.target - (y.score - y.goal.target))[0]!.goal.what}”.`, 'evals', 'Read the failures and fix the causes.', true))
-      out.push(run.p95 <= s.slo.p95 * 0.7 ? plus(1, `It is quicker than promised: ${secs(run.p95)} against ${secs(s.slo.p95)}.`, 'run') : run.p95 > s.slo.p95 ? minus(2, `It is too slow: ${secs(run.p95)} against a goal of ${secs(s.slo.p95)}.`, 'run', 'Ask for shorter answers, or a faster model.') : undefined)
+      out.push(run.p95 <= s.slo.p95 * 0.7 ? plus(1, `It is quicker than promised: ${near(run.p95, s.slo.p95)} against ${secs(s.slo.p95)}.`, 'run') : run.p95 > s.slo.p95 ? minus(2, `It is too slow: ${near(run.p95, s.slo.p95)} against a goal of ${secs(s.slo.p95)}.`, 'run', 'Ask for shorter answers, or a faster model.') : undefined)
       out.push(wrong && (wrong.through / Math.max(1, a.requests) < 0.01 ? plus(1, `About ${fmt(Math.round(wrong.through))} wrong results a month would get past everyone.`, 'evals') : minus(1, `About ${fmt(Math.round(wrong.through))} wrong results a month would get past everyone.`, 'evals', 'Raise the scores, or review more.')))
       out.push(ctrl('human') && (good('human') ? plus(1, 'People can always reach a person.', 'govern') : minus(2, 'There is no way to reach a person.', 'govern', 'Add one.')))
       break

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react'
 import { fmt, pct, type Assessment, type Use } from '../engine/model.ts'
 import type { Moment, Run } from '../engine/simulate.ts'
 import type { Pattern, Scenario } from '../engine/types.ts'
-import { geometry, length, type Geo, type Pt } from './mapgeo.ts'
+import { geometry, length, type Geo } from './mapgeo.ts'
 import { cx, LINES, SERVICE, Status, still, type Service } from './ui.tsx'
 
 export interface Load { share: number; is: Service; queue: number; words: string }
@@ -36,10 +36,10 @@ export function TransitMap({ pattern, scenario, a, load, pick, onPick, show, foc
   const geo = geometry(pattern), box = useRef<SVGGElement>(null)
   const on = (id: string) => !show || show.has(id)
   useTrains(box, geo, pattern, run, moving && !still(), busy, show)
-  const lineOf = (from: string, to: string) => on(from) && on(to)
+  const open = useMemo(() => (show ? geo.joins(show) : undefined), [geo, show])
   const key = (id: string) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick?.(id) } }
   return <svg className={cx('map', bare && 'bare')} viewBox={`0 0 ${geo.w} ${geo.h}`} role={onPick ? 'group' : 'img'} aria-label={label ?? `Map of ${scenario.title}`}>
-    <g className="lines">{geo.tracks.map((t, i) => <path key={i} d={t.d} className={cx(t.line, !lineOf(t.from, t.to) && 'off')} />)}</g>
+    <g className="lines">{geo.tracks.map((t, i) => <path key={i} d={t.d} className={cx(t.line, open && !open.has(i) && 'off')} />)}</g>
     <g className="names" aria-hidden="true">{geo.signs.filter((s) => on(s.id)).map((s) => <g key={s.line} className={s.line} transform={`translate(${s.x} ${s.y})`}><rect width={s.w} height={24} rx={5} /><text x={s.w / 2} y={17} textAnchor="middle">{s.text}</text></g>)}</g>
     <g ref={box} className="trains" aria-hidden="true" />
     <g className="stations">{Object.entries(pattern.parts).map(([id, part]) => {
@@ -55,7 +55,7 @@ export function TransitMap({ pattern, scenario, a, load, pick, onPick, show, foc
         <circle className="stop" cx={x} cy={y} r={r} />
         {l?.is === 'closed' && <path className="cross" d={`M${x - 5} ${y - 5}l10 10m0-10l-10 10`} />}
         {l && l.queue > 1 && <g className="crowd">{Array.from({ length: Math.min(21, Math.ceil(l.queue / 2)) }, (_, i) => <circle key={i} cx={x + r + 9 + (i % 7) * 6} cy={y - 14 - Math.floor(i / 7) * 6} r={2.1} />)}</g>}
-        <text x={tx} y={ty} textAnchor={side === 'left' || side === 'corner' ? 'end' : side === 'right' ? 'start' : 'middle'}>{lines.map((t, i) => <tspan key={i} x={tx} dy={i ? 17 : 0}>{t}</tspan>)}{product && <tspan className="product" x={tx} dy={16}>{short(product)}</tspan>}</text>
+        <text x={tx} y={ty} textAnchor={side === 'left' || side === 'corner' ? 'end' : side === 'right' ? 'start' : 'middle'}>{lines.map((t, i) => <tspan key={i} x={tx} dy={i ? 17 : 0}>{t}</tspan>)}{product && short(product).toLowerCase() !== name.toLowerCase() && <tspan className="product" x={tx} dy={16}>{short(product)}</tspan>}</text>
       </g>
     })}</g>
   </svg>
@@ -77,7 +77,6 @@ function useTrains(box: React.RefObject<SVGGElement | null>, geo: Geo, p: Patter
     const g = box.current
     if (!g || !moving || !routes.length) return
     const N = Math.round(Math.min(26, 5 + Math.sqrt(busy) * 5)), NS = 'http://www.w3.org/2000/svg'
-    const free: Pt | undefined = undefined; void free
     const trains = Array.from({ length: N }, (_, i) => { const el = document.createElementNS(NS, 'circle'); el.setAttribute('r', '5'); g.append(el); return { el, route: routes[(i * 7) % routes.length]!, at: ((i * 137) % 900) - 120, speed: 150 + ((i * 53) % 90) } })
     let next = N, last = performance.now(), frame = 0, seen = true
     const eye = new IntersectionObserver((e) => { seen = e[0]!.isIntersecting; last = performance.now() }); eye.observe(g.ownerSVGElement!)
