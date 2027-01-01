@@ -1,50 +1,10 @@
-import type { Call, Kind, Line, PartSpec, Pattern, StoryStep } from '../engine/types.ts'
+import type { Pattern } from '../engine/types.ts'
+import { ask, loop, model, p, s } from './parts.ts'
+import { patterns2 } from './patterns-2.ts'
 
-/* Words every pattern can lean on. A pattern overrides them where its own reason is sharper. */
-export const SAY: Record<Kind, [string, string]> = {
-  channel: ['This is where the work comes from.', 'Nobody could reach the system.'],
-  edge: ['It stops attacks and floods before they cost you anything.', 'One script could run up a model bill overnight.'],
-  identity: ['It tells the system who is asking, and which groups they belong to.', 'The system would treat every person the same, so it could show anyone anything.'],
-  app: ['It runs your own code and keeps the whole request together.', 'There would be nothing to run.'],
-  model: ['It reads, reasons and writes.', 'There would be no AI in the system.'],
-  modelgw: ['It is the one door to every model. Keys, budgets, retries and fallbacks live here, not in each app.', 'A busy model would break the app, and nobody could say which team spent the money.'],
-  embed: ['It turns text into numbers so search can match meaning, not only words.', 'Search would only find exact words.'],
-  rerank: ['It reads the top results again and puts the best ones first, so the model gets less noise.', 'The model would read more pages, cost more and be wrong more often.'],
-  vector: ['It finds the passages that matter in a few hundredths of a second.', 'The model would answer from memory and make things up.'],
-  guard: ['It checks what goes in and what comes out.', 'A clever message could talk the system into breaking its own rules.'],
-  cache: ['It answers a repeated question at once, for almost nothing.', 'The same question would cost the same again every time.'],
-  db: ['It keeps the records and the history.', 'The system would forget everything between messages.'],
-  files: ['It keeps the original files, unchanged.', 'There would be no original to go back to.'],
-  queue: ['It holds the work when it arrives faster than it can be done.', 'A busy hour would lose work.'],
-  worker: ['It takes jobs from the queue and sees each one through.', 'Nobody would pick up the jobs.'],
-  workflow: ['It remembers how far each job has got.', 'A crash halfway would start the job again, or lose it.'],
-  ocr: ['It turns scanned pages into text and fields.', 'The model would be guessing at pictures.'],
-  stt: ['It turns speech into text while the person is still talking.', 'The system could not hear.'],
-  tts: ['It reads the answer aloud.', 'The system could not speak.'],
-  tools: ['It is the only way the agent can touch other systems. Every tool has an owner, a limit and a log.', 'The agent would hold passwords and could call anything.'],
-  policy: ['It decides whether this action is allowed, using rules kept outside the prompt.', 'The only thing between a trick message and a real action would be the model’s good manners.'],
-  approval: ['A person decides the cases that matter.', 'The system would be the last one to check its own work.'],
-  sandbox: ['It runs code in a throwaway machine with no way out.', 'Code written by a model would run next to your real systems.'],
-  monitor: ['It wakes someone when the numbers look wrong.', 'You would hear about a problem from the people it hurt.'],
-  trace: ['It keeps the prompt, the sources, the tool calls and the answer together.', 'When someone asks why it said that, nobody could tell them.'],
-  evals: ['It runs saved cases before every release, so a small change cannot quietly make things worse.', 'A better-sounding prompt could be wrong more often, and no one would notice for weeks.'],
-  secrets: ['It keeps keys out of the code.', 'One leaked file would open everything.'],
-  stream: ['It carries events in order, as they happen.', 'The system would always be looking at yesterday.'],
-  warehouse: ['It holds the numbers the business already trusts.', 'There would be nothing to ask.'],
-  features: ['It has the latest facts ready in milliseconds.', 'The model would decide without knowing what happened a minute ago.'],
-  scorer: ['It is a small model trained for one job. It answers in milliseconds for a fraction of a cent.', 'A large model would be far too slow and too dear for this.'],
-  trainer: ['It retrains the model on what has happened since.', 'The model would grow stale and nobody would know.'],
-  edgebox: ['It decides on the spot, so a lost connection does not stop the line.', 'Every decision would wait for the network.'],
-  graph: ['It keeps who is linked to what, and follows the links.', 'Questions that need three facts joined together would get half an answer.'],
-  external: ['It holds the official record.', 'The system could talk, but not do anything.'],
-}
-const p = (kind: Kind, name: string, at: [number, number], line: Line, more: Partial<PartSpec> = {}): PartSpec => ({ kind, name, at, line, why: SAY[kind][0], without: SAY[kind][1], ...more })
-const s = (kind: StoryStep['kind'], title: string, body: string, show: string, focus = '', hurt = ''): StoryStep => ({ kind, title, body, show: show.split(' ').filter(Boolean), ...(focus ? { focus: focus.split(' ') } : {}), ...(hurt ? { hurt: hurt.split(' ') } : {}) })
-const ask = (to: string, label: string, more: Partial<Call> = {}): Call => ({ to, label, ...more })
-const model = (label: string, to = 'llm', more: Partial<Call> = {}): Call => ({ to: 'gateway', label: 'asks for a model', inside: [{ to, label }], ...more })
-const loop = (label: string, repeat: string | number, inside: Call[]): Call => ({ to: '~', label, repeat, inside })
+export { SAY } from './parts.ts'
 
-export const patterns: Pattern[] = [
+const patterns1: Pattern[] = [
   {
     id: 'rag', name: 'Knowledge assistant', short: 'Answers from your documents, and only the ones each person may read',
     about: 'Finds the right passages, gives them to a model, and returns an answer with its sources. Permissions are checked during the search, not after.',
@@ -120,16 +80,16 @@ export const patterns: Pattern[] = [
     id: 'crew', name: 'Team of agents', short: 'A lead agent splits a long job between specialists',
     about: 'A lead plans the work, specialists each do one part, and a workflow engine keeps track so a crash never loses the job.',
     parts: {
-      users: p('channel', 'People', [0, 3], 'request', { core: true }), app: p('app', 'Front service', [1.5, 3], 'request', { core: true }), workflow: p('workflow', 'Durable workflow', [3, 3], 'request'), worker: p('worker', 'Agent runners', [4.5, 3], 'request', { core: true, slots: 12 }),
+      users: p('channel', 'People', [0, 3], 'request', { core: true }), app: p('app', 'Front service', [1.5, 3], 'request', { core: true }), workflow: p('workflow', 'Durable workflow', [3, 3], 'request'), worker: p('worker', 'Agent runners', [4.5, 3], 'request', { core: true, slots: 12, speaks: 'A2A', why: 'Each specialist is an agent of its own. They hand work to each other over A2A, so one of them can belong to another team.' }),
       gateway: p('modelgw', 'AI gateway', [6, 3], 'request'), llm: p('model', 'Lead model', [7.8, 3], 'request', { core: true, model: 'main' }), helper: p('model', 'Specialist model', [7.8, 4.6], 'knowledge', { core: true, model: 'helper', why: 'A faster, cheaper model does the reading, so the lead only reads the findings.' }),
-      identity: p('identity', 'Sign-in', [1.5, 1], 'control'), guard: p('guard', 'Guardrails', [3.5, 1], 'control'), trace: p('trace', 'AI traces', [5.5, 1], 'control'), evals: p('evals', 'Release tests', [7.5, 1], 'control'),
+      identity: p('identity', 'Sign-in', [1.2, 1], 'control'), directory: p('db', 'Agent directory', [2.8, 1], 'control', { speaks: 'A2A', why: 'It lists every agent you may hand work to: what it does, who owns it and how it proves who it is.', without: 'Any program could say it was a specialist, and the lead would believe it.' }), guard: p('guard', 'Guardrails', [4.5, 1], 'control'), trace: p('trace', 'AI traces', [6.2, 1], 'control'), evals: p('evals', 'Release tests', [7.8, 1], 'control'),
       vector: p('vector', 'Evidence search', [6, 5.6], 'knowledge'), tools: p('tools', 'Tool server', [4.5, 5.6], 'action', { core: true }), system: p('external', 'Source systems', [3, 5.6], 'action', { core: true }), board: p('db', 'Shared notebook', [1.5, 5.6], 'action', { why: 'Specialists write findings here instead of sending each other long messages.' }), approval: p('approval', 'Human sign-off', [0, 6.6], 'action'),
     },
     plan: [
       ask('app', 'takes the job', { inside: [ask('identity', 'checks who is asking'), ask('guard', 'checks the request')] }),
       ask('workflow', 'starts the job'),
       ask('worker', 'runs the team', { inside: [
-        model('plans the work'),
+        ask('directory', 'finds the right specialists'), model('plans the work'),
         loop('specialists work', 'steps', [{ to: 'gateway', label: 'asks for a model', inside: [{ to: 'helper', label: 'does one part' }] }, ask('tools', 'looks something up', { inside: [ask('system', 'reads a source')] }), ask('vector', 'finds evidence'), ask('board', 'writes a finding')]),
         model('joins the findings'), ask('guard', 'checks the result'),
       ] }),
@@ -139,14 +99,14 @@ export const patterns: Pattern[] = [
     story: [
       s('start', 'One agent, one long job', '{who} hand over work that takes a person days. The first version gives one agent everything and waits.', 'users app llm', 'llm'),
       s('break', 'It loses the thread', 'Forty pages in, the agent forgets what it read on page three. Its notes crowd out its instructions.', 'users app llm', 'llm', 'llm'),
-      s('fix', 'Split the work', 'A lead agent makes a plan. Specialists each take one part and report back. Each reads only what it needs.', 'users app worker llm helper', 'worker helper'),
-      s('break', 'They repeat each other', 'Two specialists read the same file. A third contradicts them both, and nobody notices.', 'users app worker llm helper tools system', 'helper', 'helper'),
-      s('fix', 'A shared notebook', 'Findings go into one place, each with its source and how sure it is. The lead can see gaps and conflicts at a glance.', 'users app worker llm helper tools system board vector', 'board vector'),
-      s('break', 'A crash at 90%', 'A server restarts in the middle of a long job. All the work so far is gone, and so is the money it cost.', 'users app worker llm helper tools system board vector', 'worker', 'worker'),
-      s('fix', 'Remember every step', 'A durable workflow saves each finished step. After a crash the job goes on from where it stopped.', 'users app workflow worker gateway llm helper tools system board vector', 'workflow gateway'),
-      s('break', 'Nobody signs it', 'The report looks finished. The worst case here: {worst}', 'users app workflow worker gateway llm helper tools system board vector', 'llm', 'llm'),
-      s('fix', 'A person signs, with the evidence', 'The reviewer sees each claim beside its source and the points where the specialists disagreed. Then they sign, change or reject it.', 'users app workflow worker gateway llm helper identity guard trace evals tools system board vector approval', 'approval trace'),
-      s('end', 'Ready for the lab', 'The team finishes {perDay} jobs a day for {cost} a month. Try a lost connection to a source, or no limit on steps.', 'users app workflow worker gateway llm helper identity guard trace evals tools system board vector approval'),
+      s('fix', 'Split the work', 'A lead agent makes a plan and looks in a directory for the right specialists. Each takes one part over A2A, reads only what it needs and reports back.', 'users app worker llm helper directory', 'worker helper directory'),
+      s('break', 'They repeat each other', 'Two specialists read the same file. A third contradicts them both, and nobody notices.', 'users app worker llm helper directory tools system', 'helper', 'helper'),
+      s('fix', 'A shared notebook', 'Findings go into one place, each with its source and how sure it is. The lead can see gaps and conflicts at a glance.', 'users app worker llm helper directory tools system board vector', 'board vector'),
+      s('break', 'A crash at 90%', 'A server restarts in the middle of a long job. All the work so far is gone, and so is the money it cost.', 'users app worker llm helper directory tools system board vector', 'worker', 'worker'),
+      s('fix', 'Remember every step', 'A durable workflow saves each finished step. After a crash the job goes on from where it stopped.', 'users app workflow worker gateway llm helper directory tools system board vector', 'workflow gateway'),
+      s('break', 'Nobody signs it', 'The report looks finished. The worst case here: {worst}', 'users app workflow worker gateway llm helper directory tools system board vector', 'llm', 'llm'),
+      s('fix', 'A person signs, with the evidence', 'The reviewer sees each claim beside its source and the points where the specialists disagreed. Then they sign, change or reject it.', 'users app workflow worker gateway llm helper directory identity guard trace evals tools system board vector approval', 'approval trace'),
+      s('end', 'Ready for the lab', 'The team finishes {perDay} jobs a day for {cost} a month. Try a lost connection to a source, or no limit on steps.', 'users app workflow worker gateway llm helper directory identity guard trace evals tools system board vector approval'),
     ],
     watch: ['Cost of one finished job', 'Steps each job takes', 'Claims without a source', 'Jobs restarted after a fault'],
   },
@@ -565,4 +525,5 @@ export const patterns: Pattern[] = [
     watch: ['Changes stopped at the gate', 'How often judge and people agree', 'Problems that reached users', 'Cost of testing one change'],
   },
 ]
+export const patterns: Pattern[] = [...patterns1, ...patterns2]
 export const patternById = new Map(patterns.map((x) => [x.id, x]))

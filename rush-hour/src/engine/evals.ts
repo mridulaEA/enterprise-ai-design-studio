@@ -29,7 +29,7 @@ const LEVEL: Record<Tier, number> = { small: 0, medium: 1, large: 2 }
 
 /** Blend the estimated miss multipliers by actual calls, including routed work.
  * Multiple passes through the same role still count as one answer. */
-function modelEffects(parts: Map<string, Part>, base: Tier) {
+function modelEffects(parts: Map<string, Part>, base: { tier: Tier; helperTier: Tier }) {
   let main = 0, helper = 0, mainDelta = 0, helperDelta = 0, own = 0
   for (const part of parts.values()) {
     for (const { product, share } of part.destinations ?? []) {
@@ -37,9 +37,9 @@ function modelEffects(parts: Map<string, Part>, base: Tier) {
       const calls = part.perRequest * share
       if (part.spec.model === 'helper' || part.spec.model === 'judge') {
         helper += calls
-        helperDelta += (0.86 ** level - 1) * calls
+        helperDelta += (0.86 ** (level - LEVEL[base.helperTier]) - 1) * calls
       } else {
-        const up = level - LEVEL[base]
+        const up = level - LEVEL[base.tier]
         main += calls
         mainDelta += ((up >= 0 ? 0.68 ** up : 1.55 ** -up) - 1) * calls
         if (product.model!.selfHosted) own += calls
@@ -57,8 +57,8 @@ function modelEffects(parts: Map<string, Part>, base: Tier) {
 export function quality(s: Scenario, p: Pattern, design: Design, a?: Assessment): Quality[] {
   const k = design.knobs, base = defaultKnobs(s, p)
   const gone = (...kinds: string[]) => Object.entries(p.parts).some(([id, part]) => kinds.includes(part.kind) && design.removed.includes(id))
-  const steps = s.load.steps ?? p.defaults.steps ?? 1, tout = s.load.tout ?? p.defaults.tout ?? 350
-  const effects = modelEffects((a ?? resolve(s, p, design)).parts, base.tier)
+  const steps = p.steady ? 1 : s.load.steps ?? p.defaults.steps ?? 1, tout = s.load.tout ?? p.defaults.tout ?? 350
+  const effects = modelEffects((a ?? resolve(s, p, design)).parts, base)
   return evalPlan(s).map((goal) => {
     const facet = facetOf(goal)
     const thinks = facet !== 'permission' && !(goal.by === 'code' && goal.now >= 99.9)
@@ -76,7 +76,7 @@ export function quality(s: Scenario, p: Pattern, design: Design, a?: Assessment)
     if (facet === 'permission' && gone('identity')) m.push(['Nobody is signed in', 14])
     if ((facet === 'permission' || facet === 'action') && gone('policy')) m.push(['No policy check', 6])
     if (facet === 'reading' && gone('ocr', 'stt')) m.push(['No reader for scans or speech', 5])
-    if (thinks && effects.hosted && s.pattern !== 'private') m.push(['An open model you run yourself', 1 + 0.15 * effects.hosted])
+    if (thinks && effects.hosted && s.pattern !== 'private' && s.pattern !== 'tuned') m.push(['An open model you run yourself', 1 + 0.15 * effects.hosted])
     if (k.tuning > 0) m.push([`${k.tuning} round${k.tuning > 1 ? 's' : ''} of fixing what failed`, 0.75 ** k.tuning])
     let miss = 100 - goal.now
     const hurt = m.some(([, f]) => f > 4)

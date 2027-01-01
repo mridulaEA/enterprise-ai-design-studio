@@ -26,6 +26,8 @@ export interface ModelRow {
   in: number; cached: number; out: number
   regional?: { in: number; cached: number; out: number }; regionalEu?: { in: number; cached: number; out: number }
   tpm: number; tpmSteps?: number[]; source: string; limitBasis: 'vendor' | 'assumption'; limitSource?: string
+  tuned?: boolean
+  reserve?: { unit: string; tpm: number; out: number; cached: number; min: number; step: number; source: string }
 }
 export const modelRows = models.models as unknown as Record<string, ModelRow>
 export const modelSource = (key?: string) => (key ? (models.sources as Record<string, string>)[key] : undefined)

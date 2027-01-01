@@ -14,7 +14,7 @@ const ticks = (min: number, max: number, n: number): number[] => {
 const logTicks = (min: number, max: number) => { const out: number[] = []; for (let e = Math.floor(Math.log10(min)); e <= Math.ceil(Math.log10(max)); e++) for (const k of [1, 2, 5]) { const v = k * 10 ** e; if (v >= min * 0.999 && v <= max * 1.001) out.push(+v.toPrecision(6)) } return out.length > 7 ? out.filter((v) => /^[15]/.test(String(v).replace(/^0\.0*/, ''))) : out }
 
 /** One chart for the whole studio: one scale each way, a legend when there is more than one thing, and the numbers in a table. */
-export function Chart({ series, x, y, height = 220, label, goal, zones, at, children, table = true }: { series: Series[]; x: Axis; y: Axis; height?: number; label: string; goal?: { at: number; text: string } | undefined; zones?: Zone[] | undefined; at?: number | undefined; children?: ReactNode; table?: boolean }) {
+export function Chart({ series, x, y, height = 220, label, goal, zones, at, children, table = true }: { series: Series[]; x: Axis; y: Axis; height?: number; label: string; goal?: { at: number; text: string; below?: boolean } | undefined; zones?: Zone[] | undefined; at?: number | undefined; children?: ReactNode; table?: boolean }) {
   const box = useRef<HTMLDivElement>(null), [w, setW] = useState(640), [hover, setHover] = useState<number | null>(null)
   useEffect(() => { const ro = new ResizeObserver((e) => setW(Math.max(240, Math.round(e[0]!.contentRect.width)))); if (box.current) ro.observe(box.current); return () => ro.disconnect() }, [])
   const xs = series.flatMap((s) => s.points.map((p) => p[0])), ys = series.flatMap((s) => s.points.map((p) => p[1])).filter(Number.isFinite)
@@ -36,7 +36,7 @@ export function Chart({ series, x, y, height = 220, label, goal, zones, at, chil
       {series.map((s) => s.kind === 'bars' ? <g key={s.name}>{s.points.map(([a, b]) => <rect key={a} x={px(a) - slot / 2} y={Math.min(py(b), py(0))} width={slot} height={Math.max(0.5, Math.abs(py(0) - py(b)))} rx={Math.min(3, slot / 3)} fill={s.tone} opacity={shown !== undefined && shown !== a ? 0.55 : 1} />)}</g>
         : s.kind === 'dots' ? <g key={s.name}>{s.points.map(([a, b], i) => <circle key={i} cx={px(a)} cy={py(b)} r={5} fill={s.tone} stroke="var(--bg)" strokeWidth={2} />)}</g>
           : <g key={s.name}>{s.kind === 'area' && s.points.length > 1 && <path d={`${line(s.points)}L${px(s.points[s.points.length - 1]![0])} ${py(Math.max(0, y0))}L${px(s.points[0]![0])} ${py(Math.max(0, y0))}Z`} fill={s.tone} opacity={0.16} />}<path d={line(s.points)} fill="none" stroke={s.tone} strokeWidth={2.5} strokeLinejoin="round" strokeDasharray={s.dash ? '5 5' : undefined} /></g>)}
-      {goal && <g className="goal"><line x1={L} x2={w - R} y1={py(goal.at)} y2={py(goal.at)} /><text x={w - R} y={py(goal.at) - 6} textAnchor="end">{goal.text}</text></g>}
+      {goal && <g className="goal"><line x1={L} x2={w - R} y1={py(goal.at)} y2={py(goal.at)} /><text x={w - R} y={py(goal.at) + (goal.below ? 16 : -6)} textAnchor="end">{goal.text}</text></g>}
       {at !== undefined && <line className="head" x1={px(at)} x2={px(at)} y1={T} y2={height - B} />}
       {shown !== undefined && <g className="cross"><line x1={px(shown)} x2={px(shown)} y1={T} y2={height - B} />{series.filter((s) => s.kind !== 'bars').map((s) => { const q = s.points.find((p) => p[0] === shown); return q && Number.isFinite(q[1]) ? <circle key={s.name} cx={px(q[0])} cy={py(q[1])} r={4.5} fill={s.tone} stroke="var(--bg)" strokeWidth={2} /> : null })}</g>}
     </svg>

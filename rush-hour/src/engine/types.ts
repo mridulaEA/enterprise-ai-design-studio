@@ -10,7 +10,7 @@ export type Kind =
   | 'channel' | 'edge' | 'identity' | 'app' | 'model' | 'modelgw' | 'embed' | 'rerank' | 'vector' | 'guard'
   | 'cache' | 'db' | 'files' | 'queue' | 'worker' | 'workflow' | 'ocr' | 'stt' | 'tts' | 'tools' | 'policy'
   | 'approval' | 'sandbox' | 'monitor' | 'trace' | 'evals' | 'secrets' | 'stream' | 'warehouse' | 'features'
-  | 'scorer' | 'trainer' | 'edgebox' | 'graph' | 'external'
+  | 'scorer' | 'trainer' | 'edgebox' | 'graph' | 'external' | 'browser' | 'image' | 'video'
 
 export interface Price { us: number; eu?: number; per: string; basis: Basis; source?: string; readOn?: string }
 export interface PriceLine { what: string; qty: string; price: Price; free?: number }
@@ -22,7 +22,9 @@ export interface Cap {
   rejects?: boolean
 }
 export interface Scale { unit: string; slots: number; min: number; max: number; raise?: number[]; delayS: number; basis: Basis; source?: string }
-export interface ModelSpec { tier: Tier; tpm: number; tpmSteps?: number[]; ttftMs: number; tps: number; global?: boolean; selfHosted?: boolean; limitBasis: Basis; limitSource?: string }
+/** Model capacity bought in advance. Tokens are counted as new input tokens: an output token counts for `out` of them, a repeated one for `cached`. */
+export interface Reserve { unit: string; tpm: number; out: number; cached: number; min: number; step: number; month: Price; long: Price; longer: string; basis: Basis; source?: string }
+export interface ModelSpec { tier: Tier; tpm: number; tpmSteps?: number[]; ttftMs: number; tps: number; global?: boolean; selfHosted?: boolean; tuned?: boolean; limitBasis: Basis; limitSource?: string; reserve?: Reserve }
 export interface Product {
   id: string; name: string; vendor: string; kind: Kind; targets: Target[]
   blurb: string
@@ -34,6 +36,7 @@ export interface Product {
   caps?: Cap[]
   price: PriceLine[]
   model?: ModelSpec
+  mode?: Mode
   open?: boolean
   onPrem?: boolean
 }
@@ -46,7 +49,12 @@ export interface PartSpec {
   core?: boolean
   ms?: string; model?: 'main' | 'helper' | 'judge'
   slots?: number
+  /** The flavour of product this part needs, such as speech to text for recordings and not for live calls. */
+  mode?: Mode
+  /** The shared language other systems use to reach this part. */
+  speaks?: 'MCP' | 'A2A'
 }
+export type Mode = 'recordings' | 'managed' | 'plain text'
 export type Num = number | string
 export interface Call {
   to: string; label: string; n?: Num; p?: Num
@@ -63,13 +71,15 @@ export interface Call {
   /** Goes here only when this other part is missing from the design. */
   unless?: string
 }
-export interface StoryStep { kind: 'start' | 'break' | 'fix' | 'end'; title: string; body: string; show: string[]; focus?: string[]; hurt?: string[] }
+export interface StoryStep { kind: 'start' | 'break' | 'fix' | 'know' | 'end'; title: string; body: string; show: string[]; focus?: string[]; hurt?: string[] }
 export interface Pattern {
   id: string; name: string; short: string; about: string
   parts: Record<string, PartSpec>
   plan: Call[]
   /** Extra lines drawn on the map that are not part of a request, such as a nightly refresh. */
   tracks?: { from: string; to: string; label: string; line: Line }[]
+  /** Its steps do not make the prompt longer, such as one picture after another. */
+  steady?: boolean
   /** Where a line joins the rest of the map, when the busiest caller is not the clearest place. */
   hubs?: Partial<Record<Line, string>>
   defaults: Partial<Workload>
@@ -85,6 +95,8 @@ export interface Workload {
   pages: number; minutes: number; chars: number; kb: number; gb: number
   hitRate: number; actRate: number; reviewRate: number; reviewMin: number
   corpus: number; changes: number; gpuHours: number; scanGb: number; devices: number
+  /** Millions of tokens of examples a model is tuned on each month, and the length of a video clip in seconds. */
+  trainM: number; clip: number
   daysPerMonth: number
 }
 export type DataClass = 'public' | 'internal' | 'personal' | 'health' | 'payment' | 'secret' | 'children' | 'biometric'
@@ -131,6 +143,14 @@ export interface Knobs {
   /** Rounds of reading the failures and fixing their causes. Each takes about a week of someone's time. */
   tuning: number
   reviewShare: number; regional: boolean
+  /** Model capacity bought in advance, as a share of what today's busiest minute needs. */
+  reserve: number
+  /** When reserved capacity is full, send the rest to the pay-by-token lane. Without it, the rest is turned away. */
+  spill: boolean
+  /** Calls to cloud services use private addresses inside your own network. */
+  links: boolean
+  /** When an answer gets lost, look up whether the action happened before doing it again. */
+  checkFirst: boolean
 }
 export type Shape = 'steady' | 'spike' | 'ramp' | 'day' | 'bursty'
 export interface Fault { part: string; kind: 'down' | 'slow' | 'errors' | 'limit'; from: number; to: number; by?: number }

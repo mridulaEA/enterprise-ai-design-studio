@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, type KeyboardEvent } from 'react'
 import { fmt, pct, type Assessment, type Use } from '../engine/model.ts'
 import type { Moment, Run } from '../engine/simulate.ts'
 import type { Pattern, Scenario } from '../engine/types.ts'
-import { geometry, length, type Geo } from './mapgeo.ts'
+import { frame, geometry, label as place, length, signs, type Box, type Geo } from './mapgeo.ts'
 import { cx, LINES, SERVICE, Status, still, type Service } from './ui.tsx'
 
 export interface Load { share: number; is: Service; queue: number; words: string }
@@ -37,17 +37,23 @@ export function TransitMap({ pattern, scenario, a, load, pick, onPick, show, foc
   const on = (id: string) => !show || show.has(id)
   useTrains(box, geo, pattern, run, moving && !still(), busy, show)
   const open = useMemo(() => (show ? geo.joins(show) : undefined), [geo, show])
+  const names = useMemo(() => new Map(Object.entries(pattern.parts).map(([id, part]) => {
+    const side = geo.side[id]!, name = a?.parts.get(id)?.name ?? scenario.names?.[id] ?? (part.kind === 'external' && scenario.systems[0] ? scenario.systems[0] : part.name)
+    const made = products && !['channel', 'approval', 'external', 'policy'].includes(part.kind) ? a?.parts.get(id)?.product.name : undefined, product = made && short(made).toLowerCase() !== name.toLowerCase() ? short(made) : undefined
+    const lines = wrap(name, side === 'below' || side === 'above' ? 15 : side === 'corner' ? 18 : 22)
+    return [id, { name, lines, product, ...place(geo, id, lines, product) }]
+  })), [geo, pattern, scenario, a, products])
+  const boards = useMemo(() => signs(pattern, geo, [...names.values()].map((n) => n.box)), [geo, pattern, names])
+  const view = frame(geo, [...[...names.values()].map((n) => n.box), ...boards.map((s): Box => [s.x, s.y, s.x + s.w, s.y + 24])])
   const key = (id: string) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick?.(id) } }
-  return <svg className={cx('map', bare && 'bare')} viewBox={`0 0 ${geo.w} ${geo.h}`} role={onPick ? 'group' : 'img'} aria-label={label ?? `Map of ${scenario.title}`}>
+  return <svg className={cx('map', bare && 'bare')} viewBox={`${view[0]} ${view[1]} ${view[2] - view[0]} ${view[3] - view[1]}`} role={onPick ? 'group' : 'img'} aria-label={label ?? `Map of ${scenario.title}`}>
     <g className="lines">{geo.tracks.map((t, i) => <path key={i} d={t.d} className={cx(t.line, open && !open.has(i) && 'off')} />)}</g>
-    <g className="names" aria-hidden="true">{geo.signs.filter((s) => on(s.id)).map((s) => <g key={s.line} className={s.line} transform={`translate(${s.x} ${s.y})`}><rect width={s.w} height={24} rx={5} /><text x={s.w / 2} y={17} textAnchor="middle">{s.text}</text></g>)}</g>
+    <g className="names" aria-hidden="true">{boards.filter((s) => on(s.id)).map((s) => <g key={s.line} className={s.line} transform={`translate(${s.x} ${s.y})`}><rect width={s.w} height={24} rx={5} /><text x={s.w / 2} y={17} textAnchor="middle">{s.text}</text></g>)}</g>
     <g ref={box} className="trains" aria-hidden="true" />
     <g className="stations">{Object.entries(pattern.parts).map(([id, part]) => {
-      const [x, y] = geo.at[id]!, l = load?.[id], hub = geo.hubs.has(id), side = geo.side[id]!, name = a?.parts.get(id)?.name ?? scenario.names?.[id] ?? (part.kind === 'external' && scenario.systems[0] ? scenario.systems[0] : part.name)
-      const lines = wrap(name, side === 'below' || side === 'above' ? 15 : side === 'corner' ? 18 : 22), product = products && !['channel', 'approval', 'external', 'policy'].includes(part.kind) ? a?.parts.get(id)?.product.name : undefined
+      const [x, y] = geo.at[id]!, l = load?.[id], hub = geo.hubs.has(id), { name, lines, product, x: tx, y: ty, anchor } = names.get(id)!
       const r = hub ? 13 : 9.5, ring = l && (l.is === 'busy' || l.is === 'severe') ? l.is : hurt?.has(id) ? 'severe' : undefined
-      const gap = r + 8, turn = 2 * Math.PI * (r + 6.5)
-      const tx = side === 'corner' ? x - 13 : side === 'left' ? x - gap - 4 : side === 'right' ? x + gap + 4 : x, ty = side === 'corner' ? y - gap - 1 - (lines.length - 1) * 17 - (product ? 16 : 0) : side === 'above' ? y - gap - 4 - (lines.length - 1) * 17 - (product ? 16 : 0) : side === 'below' ? y + gap + 13 : y + gap + 9
+      const turn = 2 * Math.PI * (r + 6.5)
       return <g key={id} className={cx('station', part.line, !on(id) && 'off', l?.is === 'closed' && 'closed', pick === id && 'picked', focus?.has(id) && 'new', ring)} {...(onPick ? { role: 'button', tabIndex: on(id) ? 0 : -1, 'aria-pressed': pick === id, 'aria-label': `${name}. ${l ? `${SERVICE[l.is]}. ${l.words}` : LINES[part.line] + ' line'}`, onClick: () => onPick(id), onKeyDown: key(id) } : {})}>
         {onPick && <rect className="hit" x={x - 30} y={y - 26} width={60} height={52} rx={12} />}
         {pick === id && <circle className="halo" cx={x} cy={y} r={r + 13} />}
@@ -55,7 +61,7 @@ export function TransitMap({ pattern, scenario, a, load, pick, onPick, show, foc
         <circle className="stop" cx={x} cy={y} r={r} />
         {l?.is === 'closed' && <path className="cross" d={`M${x - 5} ${y - 5}l10 10m0-10l-10 10`} />}
         {l && l.queue > 1 && <g className="crowd">{Array.from({ length: Math.min(21, Math.ceil(l.queue / 2)) }, (_, i) => <circle key={i} cx={x + r + 9 + (i % 7) * 6} cy={y - 14 - Math.floor(i / 7) * 6} r={2.1} />)}</g>}
-        <text x={tx} y={ty} textAnchor={side === 'left' || side === 'corner' ? 'end' : side === 'right' ? 'start' : 'middle'}>{lines.map((t, i) => <tspan key={i} x={tx} dy={i ? 17 : 0}>{t}</tspan>)}{product && short(product).toLowerCase() !== name.toLowerCase() && <tspan className="product" x={tx} dy={16}>{short(product)}</tspan>}</text>
+        <text x={tx} y={ty} textAnchor={anchor}>{lines.map((t, i) => <tspan key={i} x={tx} dy={i ? 17 : 0}>{t}</tspan>)}{product && <tspan className="product" x={tx} dy={16}>{product}</tspan>}</text>
       </g>
     })}</g>
   </svg>

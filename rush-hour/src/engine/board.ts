@@ -78,7 +78,7 @@ function points(role: Role, e: Evidence): Point[] {
       break
     case 'product':
       out.push(evals.gate === 'open' ? plus(4, 'It passes every test.', 'evals') : evals.gate === 'blind' ? minus(4, 'There are no tests, so nobody knows how good it is.', 'evals', 'Put the release tests back.', true) : minus(4, `${evals.failing} of ${evals.results.length} tests need improvement or more evidence. Start with “${evals.results.filter(r => r.verdict !== 'pass').sort((x, y) => x.score - x.goal.target - (y.score - y.goal.target))[0]!.goal.what}”.`, 'evals', 'Check missed targets and increase the sample for uncertain scores.', true))
-      out.push(run.p95 <= s.slo.p95 * 0.7 ? plus(1, `It is quicker than promised: ${near(run.p95, s.slo.p95)} against ${secs(s.slo.p95)}.`, 'run') : run.p95 > s.slo.p95 ? minus(2, `It is too slow: ${near(run.p95, s.slo.p95)} against a goal of ${secs(s.slo.p95)}.`, 'run', 'Ask for shorter answers, or a faster model.') : undefined)
+      if (run.requests) out.push(run.p95 <= s.slo.p95 * 0.7 ? plus(1, `It is quicker than promised: ${near(run.p95, s.slo.p95)} against ${secs(s.slo.p95)}.`, 'run') : run.p95 > s.slo.p95 ? minus(2, `It is too slow: ${near(run.p95, s.slo.p95)} against a goal of ${secs(s.slo.p95)}.`, 'run', 'Ask for shorter answers, or a faster model.') : undefined)
       out.push(wrong && (wrong.through / Math.max(1, a.requests) < 0.01 ? plus(1, `About ${fmt(Math.round(wrong.through))} wrong results a month would get past everyone.`, 'evals') : minus(1, `About ${fmt(Math.round(wrong.through))} wrong results a month would get past everyone.`, 'evals', 'Raise the scores, or review more.')))
       out.push(ctrl('human') && (good('human') ? plus(1, 'People can always reach a person.', 'govern') : minus(2, 'There is no way to reach a person.', 'govern', 'Add one.')))
       break
@@ -146,10 +146,10 @@ export function grades(e: Evidence): { list: Grade[]; total: number } {
   const ready = [controls.find((x) => x.id === 'record')?.state === 'in', k.retries <= 2 && k.clientRetries === 0, k.breaker || !a.parts.has('system'), k.spare || k.routes > 1, run.duplicates === 0].filter(Boolean).length * 20
   const pays = c.payback ? Math.max(40, Math.min(100, 112 - c.payback * 2)) : Math.max(0, 35 + Math.min(0, (c.total / Math.max(1, c.build)) * 20))
   const list: Grade[] = [
-    { id: 'holds', name: 'Does it hold up?', score: holds, says: meets(run, s) ? `Yes, with room for ${a.breaksAt / a.design.load > 90 ? 'far more' : `${(a.breaksAt / Math.max(0.01, a.design.load)).toFixed(1)}×`} load` : 'Not at this load', tab: 'run' },
+    { id: 'holds', name: 'Does it hold up?', score: holds, says: meets(run, s) ? `Yes, with room for ${a.breaksAt / a.design.load > 90 ? 'far more' : `${(a.breaksAt / Math.max(0.01, a.design.load)).toFixed(1)}×`} load` : run.requests ? 'Not at this load' : 'Not tested yet', tab: 'run' },
     { id: 'good', name: 'Is it good enough?', score: passing, says: evals.gate === 'blind' ? 'Nobody knows' : evals.gate === 'open' ? 'It passes every test' : `${evals.failing} of ${evals.results.length} tests still need work`, tab: 'evals' },
     { id: 'safe', name: 'Is it safe?', score: safe, says: `${controls.filter((x) => x.state === 'in').length} of ${controls.length} safeguards in place`, tab: 'govern' },
-    { id: 'ready', name: 'Can you run it?', score: ready, says: run.duplicates ? `${run.duplicates} actions happened twice` : k.breaker || k.spare ? 'It copes when something fails' : 'One failure would hurt', tab: 'fix' },
+    { id: 'ready', name: 'Can you run it?', score: ready, says: run.duplicates ? `${run.duplicates} ${run.duplicates === 1 ? 'action' : 'actions'} happened twice` : k.breaker || k.spare ? 'It copes when something fails' : 'One failure would hurt', tab: 'fix' },
     { id: 'pays', name: 'Is it worth it?', score: pays, says: c.payback ? `Pays back in ${c.payback} months` : 'Not on these numbers', tab: 'case' },
   ]
   return { list: list.map((g) => ({ ...g, score: Math.round(g.score) })), total: Math.round(list.reduce((n, g) => n + g.score, 0) / list.length) }

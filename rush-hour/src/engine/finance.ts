@@ -18,7 +18,7 @@ export interface Terms {
   /** Dollars to put one mistake right, and the share of mistakes that come back to you. */
   costOfMistake: number; noticed: number
 }
-const SIZE: Record<string, number> = { rag: 12, agent: 18, crew: 20, docs: 14, voice: 20, sql: 12, gateway: 14, score: 20, batch: 14, edge: 24, private: 20, graph: 20, author: 14, code: 14, recs: 20, stream: 20, evalops: 8 }
+const SIZE: Record<string, number> = { rag: 12, agent: 18, crew: 20, docs: 14, voice: 20, sql: 12, gateway: 14, score: 20, batch: 14, edge: 24, private: 20, graph: 20, author: 14, code: 14, recs: 20, stream: 20, evalops: 8, chat: 12, notes: 12, browser: 14, creative: 16, tuned: 16 }
 export function terms(s: Scenario, p: Pattern, d: Design): Terms {
   const listed = s.rule3 !== 'none', time = s.value.kind === 'minutes'
   const each = time ? (s.value.each / 60) * (s.value.rate ?? 40) : s.value.each

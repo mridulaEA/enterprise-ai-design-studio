@@ -47,6 +47,22 @@
       "us": 0.000024,
       "eu": 0.000034
     },
+    "agent_gb_h": {
+      "what": "Foundry hosted agent, memory",
+      "per": "GB-hour",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/foundry-agent-service/",
+      "file": "Foundry Agents",
+      "us": 0.0118,
+      "eu": 0.01416
+    },
+    "agent_vcpu_h": {
+      "what": "Foundry hosted agent, processor",
+      "per": "vCPU-hour",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/foundry-agent-service/",
+      "file": "Foundry Agents",
+      "us": 0.0994,
+      "eu": 0.11928
+    },
     "apim_std_h": {
       "what": "API Management Standard v2",
       "per": "unit-hour",
@@ -78,6 +94,14 @@
       "file": "General Block Blob v2",
       "us": 0.000005,
       "eu": 0.0000054
+    },
+    "browser_min": {
+      "what": "Playwright Workspaces cloud browser",
+      "per": "browser-minute",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/app-testing/",
+      "file": "Azure App Testing",
+      "us": 0.01,
+      "eu": 0.01
     },
     "cosmos_gb": {
       "what": "Cosmos DB storage",
@@ -135,6 +159,14 @@
       "us": 0.03,
       "eu": 0.03
     },
+    "email": {
+      "what": "Email sent",
+      "per": "email",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/communication-services/",
+      "file": "Email",
+      "us": 0.00025,
+      "eu": 0.00025
+    },
     "embed_1k": {
       "what": "text-embedding-3-small",
       "per": "1,000 tokens",
@@ -159,6 +191,13 @@
       "us": 0.000026,
       "eu": 0.000026
     },
+    "gb200_h": {
+      "what": "ND128isr GB200 v6, four Blackwell GPUs",
+      "per": "VM-hour",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/virtual-machines/linux/",
+      "file": "Virtual Machines NDsrGB200NDRv6 Series",
+      "us": 108.16
+    },
     "h100x8_h": {
       "what": "ND96isr H100 v5, eight H100 GPUs",
       "per": "VM-hour",
@@ -166,6 +205,14 @@
       "file": "Virtual Machines NDsr H100 v5 Series",
       "us": 98.32,
       "eu": 127.816
+    },
+    "image_out_m": {
+      "what": "GPT Image 2.6, picture tokens",
+      "per": "million tokens",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
+      "file": "Azure OpenAI Media",
+      "us": 30,
+      "eu": 30
     },
     "iot_s1_mo": {
       "what": "IoT Hub S1",
@@ -182,6 +229,22 @@
       "file": "Key Vault",
       "us": 0.000003,
       "eu": 0.000003
+    },
+    "link_gb": {
+      "what": "Private endpoint data",
+      "per": "GB",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/private-link/",
+      "file": "Virtual Network Private Link",
+      "us": 0.01,
+      "eu": 0.01
+    },
+    "link_h": {
+      "what": "Private endpoint",
+      "per": "endpoint-hour",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/private-link/",
+      "file": "Virtual Network Private Link",
+      "us": 0.01,
+      "eu": 0.01
     },
     "log_gb": {
       "what": "Log Analytics ingestion",
@@ -254,6 +317,30 @@
       "file": "Azure Database for PostgreSQL Flexible Server General Purpose Ddsv5 Series Compute",
       "us": 0.089,
       "eu": 0.106
+    },
+    "ptu_h": {
+      "what": "Provisioned throughput unit, global, no commitment",
+      "per": "PTU-hour",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
+      "file": "Azure OpenAI",
+      "us": 1,
+      "eu": 1
+    },
+    "ptu_month": {
+      "what": "Provisioned throughput unit, global, one-month reservation",
+      "per": "PTU-month",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
+      "file": "Azure AI Foundry Provisioned Throughput Reservation",
+      "us": 260,
+      "eu": 260
+    },
+    "ptu_year": {
+      "what": "Provisioned throughput unit, global, one-year reservation",
+      "per": "PTU-month",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
+      "file": "Azure AI Foundry Provisioned Throughput Reservation",
+      "us": 221,
+      "eu": 221
     },
     "redis_b5_h": {
       "what": "Managed Redis B5",
@@ -351,6 +438,14 @@
       "us": 11,
       "eu": 12
     },
+    "stt_batch_h": {
+      "what": "Speech to text, recordings",
+      "per": "audio-hour",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/speech/",
+      "file": "Azure Speech",
+      "us": 0.18,
+      "eu": 0.18
+    },
     "stt_h": {
       "what": "Speech to text, real time",
       "per": "audio-hour",
@@ -422,6 +517,30 @@
       "file": "Azure Speech",
       "us": 0.000015,
       "eu": 0.000015
+    },
+    "tune_1k": {
+      "what": "Tuning GPT-4.1 mini",
+      "per": "1,000 training tokens",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
+      "file": "Azure OpenAI",
+      "us": 0.005,
+      "eu": 0.005
+    },
+    "tuned_host_h": {
+      "what": "Hosting a tuned GPT-4.1 mini",
+      "per": "hour",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
+      "file": "Azure OpenAI",
+      "us": 1.7,
+      "eu": 1.7
+    },
+    "video_s": {
+      "what": "Sora 2 video",
+      "per": "second of video",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
+      "file": "Azure OpenAI Media",
+      "us": 0.1,
+      "eu": 0.1
     }
   }
 }

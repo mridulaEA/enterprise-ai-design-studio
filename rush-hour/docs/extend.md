@@ -30,11 +30,13 @@ npm run simulate -- bank-example
 
 ## A pattern
 
-A pattern in `src/library/patterns.ts` has:
+A pattern in `src/library/patterns.ts` or `patterns-2.ts` has:
 
 - **parts**, each with a kind, a name, a place on the grid, a line, why it is there and what goes wrong without it
 - **plan**, the calls one request makes, in order. `n` is how many, `p` is how often, `repeat` is a loop, `later` is work nobody waits for, `effect` is an action that must not happen twice
 - **defaults** for demand, and a **story** in steps
+
+`src/library/parts.ts` has short helpers for parts that most systems share. The pattern's story gives the order of events. `src/library/story.ts` then adds what belongs to each scenario: its own numbers, worst case, rules, tests and money.
 
 `core: true` marks a part that cannot be taken out.
 

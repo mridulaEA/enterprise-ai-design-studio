@@ -23,9 +23,9 @@ export function RunTab({ lab, at }: { lab: Lab; at: number | undefined }) {
         <div className="row"><button type="button" className="quiet" onClick={() => setSlot(id, { seed: slot.seed + 1 })}>Run with other luck</button><button type="button" className="quiet" onClick={() => setSlot(id, { requests: slot.requests >= 6000 ? 900 : 6000 })}>{slot.requests >= 6000 ? "Use standard run" : "Run for longer"}</button></div>
       </div>
       <dl className="facts">
-        <Fact name="Worked" note={`The goal is ${s.slo.ok}%`}><Status is={run.okRate * 100 >= s.slo.ok - 0.1 ? 'good' : 'severe'}>{(run.okRate * 100).toFixed(2)}%</Status></Fact>
-        <Fact name="95 in 100 within" note={`The goal is ${secs(s.slo.p95)}`}><Status is={run.p95 <= s.slo.p95 ? 'good' : 'severe'}>{near(run.p95, s.slo.p95)}</Status></Fact>
-        <Fact name="Half within">{secs(run.p50)}</Fact><Fact name="Slowest 1 in 100">{secs(run.p99)}</Fact>
+        <Fact name="Worked" note={`The goal is ${s.slo.ok}%`}>{run.requests ? <Status is={run.okRate * 100 >= s.slo.ok - 0.1 ? 'good' : 'severe'}>{(run.okRate * 100).toFixed(2)}%</Status> : '—'}</Fact>
+        <Fact name="95 in 100 within" note={`The goal is ${secs(s.slo.p95)}`}>{run.requests ? <Status is={run.p95 <= s.slo.p95 ? 'good' : 'severe'}>{near(run.p95, s.slo.p95)}</Status> : '—'}</Fact>
+        <Fact name="Half within">{run.requests ? secs(run.p50) : '—'}</Fact><Fact name="Slowest 1 in 100">{run.requests ? secs(run.p99) : '—'}</Fact>
         <Fact name="Actions done twice"><Status is={run.duplicates ? 'severe' : 'good'}>{fmt(run.duplicates)}</Status></Fact><Fact name="Tries for each call">{run.attemptsPerCall.toFixed(2)}</Fact>
         {run.late > 0 && <Fact name="Gave up waiting">{fmt(run.late)}</Fact>}{run.limited > 0 && <Fact name="Turned away">{fmt(run.limited)}</Fact>}{run.failed > 0 && <Fact name="Failed">{fmt(run.failed)}</Fact>}{run.deferred > 0 && <Fact name="Finished later">{fmt(run.deferred)}</Fact>}
       </dl>

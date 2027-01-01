@@ -134,6 +134,54 @@
       "per": "TiB scanned",
       "us": 6.25,
       "source": "https://cloud.google.com/bigquery/pricing"
+    },
+    "image": {
+      "what": "Imagen 4 picture",
+      "per": "picture",
+      "us": 0.04,
+      "source": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "video_s": {
+      "what": "Veo 3.1 Fast video, 720p, no sound",
+      "per": "second of video",
+      "us": 0.08,
+      "source": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "stt_batch_min": {
+      "what": "Speech-to-Text, dynamic batch",
+      "per": "minute",
+      "us": 0.003,
+      "source": "https://cloud.google.com/speech-to-text/pricing"
+    },
+    "link_h": {
+      "what": "Private Service Connect endpoint for Google APIs",
+      "per": "endpoint-hour",
+      "us": 0.01,
+      "source": "https://cloud.google.com/vpc/network-pricing"
+    },
+    "h100x8_h": {
+      "what": "a3-highgpu-8g, eight H100 GPUs",
+      "per": "machine-hour",
+      "us": 88.49,
+      "source": "https://cloud.google.com/products/compute/pricing/accelerator-optimized"
+    },
+    "b200x8_year_h": {
+      "what": "a4-highgpu-8g, eight B200 GPUs, on a one-year commitment",
+      "per": "machine-hour",
+      "us": 88.9272,
+      "source": "https://cloud.google.com/products/compute/pricing/accelerator-optimized"
+    },
+    "gsu_month": {
+      "what": "Provisioned throughput unit, global, one-month order, listed by the hour",
+      "per": "GSU-month",
+      "us": 2700,
+      "source": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
+    },
+    "gsu_year": {
+      "what": "Provisioned throughput unit, global, one-year order, listed by the hour",
+      "per": "GSU-month",
+      "us": 2000,
+      "source": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
     }
   }
 }

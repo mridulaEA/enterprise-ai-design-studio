@@ -31,7 +31,7 @@ export function challengesFor(s: Scenario, p: Pattern, base: Design): Challenge[
     opens: { design: newDesign(s, p, base.target, s.opening.area ?? base.area, base.base), shape: s.opening.shape ?? 'steady' },
     check: (x) => {
       const same = (!s.opening!.faults?.length || (x.run?.faults.length ?? 0) > 0) && x.design.load >= (s.opening!.load ?? 1) * 0.99 && !x.design.removed.length && (!s.opening!.area || x.a.design.area === s.opening!.area)
-      const calm = s.opening!.knobs?.warm ? x.design.knobs.warm < 2 : s.opening!.knobs?.stepCap === 0 ? x.design.knobs.stepCap > 0 : true
+      const calm = s.opening!.knobs?.reserve ? x.design.knobs.reserve < 0.75 : s.opening!.knobs?.warm ? x.design.knobs.warm < 2 : s.opening!.knobs?.stepCap === 0 ? x.design.knobs.stepCap > 0 : true
       const home = s.opening!.area !== 'eu' || x.controls.find((c) => c.id === 'residency')?.state === 'in'
       return { done: ran(x, s) && same && calm && home && (x.run?.duplicates ?? 0) === 0, says: x.design.removed.length ? `${x.design.removed.length} safeguards are still missing.` : !home ? 'Text can still leave the region.' : !calm ? 'The setting that caused this has not changed.' : (x.run?.duplicates ?? 0) > 0 ? `${x.run!.duplicates} actions still happen twice.` : score(x.run, s.slo.p95) }
     },
@@ -73,8 +73,8 @@ export function challengesFor(s: Scenario, p: Pattern, base: Design): Challenge[
   const outside = Object.entries(p.parts).find(([, x]) => x.kind === 'external')
   if (outside && JSON.stringify(p.plan).includes('"effect"')) out.push({
     id: 'twice', title: 'Nothing may happen twice', brief: `${s.systems[0] ?? outside[1].name} loses a third of its answers. Finish with no action done twice.`, tab: 'fix',
-    hint: 'The action worked. Only the answer was lost. What could tell the other side it has seen this before?', lesson: 'Retries are only safe when a repeat does nothing. Give each action its own number before you add retries.',
-    opens: { design: { ...plain, faults: [{ part: outside[0], kind: 'errors', from: 0.2, to: 0.8, by: 0.35 }] } }, check: (x) => { const hit = x.run?.faults.some((f) => f.part === outside[0] && (f.kind === 'errors' || f.kind === 'slow')); return { done: !!x.run && !!hit && x.design.knobs.idempotent && x.run.duplicates === 0 && x.run.okRate > 0.9 && x.design.knobs.retries > 0, says: !hit ? 'Run it with the fault in place.' : x.run!.duplicates || x.design.knobs.idempotent ? `${x.run!.duplicates} actions happened twice.` : 'None happened twice this time, but nothing would stop it.' } },
+    hint: 'The action worked. Only the answer was lost. What could tell the other side it has seen this before?', lesson: 'Retries are only safe when a repeat does nothing. Give each action its own number, or look up what happened before you try again.',
+    opens: { design: { ...plain, faults: [{ part: outside[0], kind: 'errors', from: 0.2, to: 0.8, by: 0.35 }] } }, check: (x) => { const hit = x.run?.faults.some((f) => f.part === outside[0] && (f.kind === 'errors' || f.kind === 'slow')); return { done: !!x.run && !!hit && (x.design.knobs.idempotent || x.design.knobs.checkFirst) && x.run.duplicates === 0 && x.run.okRate > 0.9 && x.design.knobs.retries > 0, says: !hit ? 'Run it with the fault in place.' : x.run!.duplicates || x.design.knobs.idempotent || x.design.knobs.checkFirst ? `${x.run!.duplicates} actions happened twice.` : 'None happened twice this time, but nothing would stop it.' } },
   })
   if (start.modelShare > 0.12 && start.tech > 400) {
     const cut = start.modelShare > 0.5 ? 0.4 : start.modelShare > 0.3 ? 0.25 : 0.12

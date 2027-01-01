@@ -39,6 +39,11 @@ export function Tabs({ label, tabs, now, onPick }: { label: string; tabs: readon
   const move = (e: React.KeyboardEvent) => { const i = tabs.findIndex((t) => t.id === now), n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1; if (e.key === 'ArrowLeft' && i === 0) return; const t = tabs[n]; if (t) { e.preventDefault(); onPick(t.id); requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('[aria-selected=true]')?.focus({ preventScroll: true })) } }
   return <div className="tabs" role="tablist" aria-label={label} ref={ref} onKeyDown={move}>{tabs.map((t) => <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={t.id === now} aria-controls="panel" tabIndex={t.id === now ? 0 : -1} onClick={() => onPick(t.id)}>{t.name}{t.mark !== undefined && <b>{t.mark}</b>}</button>)}</div>
 }
+/** A button that opens the file chooser. Folders work on most computers, and on newer phones. */
+export function FilePick({ children, accept, folder, onFiles }: { children: ReactNode; accept?: string; folder?: boolean; onFiles: (l: File[]) => void }) {
+  return <label className="button file quiet">{children}<input type="file" ref={(el) => { el?.toggleAttribute('webkitdirectory', !!folder) }} accept={accept} onChange={(e) => { const l = Array.from(e.target.files ?? []); e.target.value = ''; if (l.length) onFiles(l) }} /></label>
+}
+export const canPickFolder = typeof HTMLInputElement !== 'undefined' && 'webkitdirectory' in HTMLInputElement.prototype
 const AREAS: [Area, string][] = [['us', 'United States'], ['eu', 'Europe']], CLOUDS: [Cloud, string][] = [['aws', 'AWS'], ['azure', 'Azure'], ['gcp', 'Google Cloud']]
 export function Platform({ target, area, base, onChange }: { target: Target; area: Area; base: Cloud; onChange: (t: Target, a: Area, b: Cloud) => void }) {
   return <div className="platform"><Choice label="Platform" value={target} options={Object.entries(TARGETS) as [Target, string][]} onChange={(t) => onChange(t, area, base)} />{target === 'hybrid' && <Pick label="Cloud half" value={base} options={CLOUDS} onChange={(b) => onChange(target, area, b)} />}<Pick label="Region" value={area} options={AREAS} onChange={(a) => onChange(target, a, base)} /></div>

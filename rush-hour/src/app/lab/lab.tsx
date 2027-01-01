@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { TARGETS } from '../../engine/exports.ts'
-import { fmt, near, pct, secs, usd } from '../../engine/model.ts'
+import { fmt, near, pct, secs, unitsOf, usd } from '../../engine/model.ts'
 import { meets } from '../../engine/simulate.ts'
 import type { Fault, Shape } from '../../engine/types.ts'
 import { canUndo, designCode, setSlot, startAgain, store, undo, useStore } from '../store.ts'
@@ -20,13 +20,14 @@ import { CaseTab } from './case.tsx'
 import { CompareTab } from './compare.tsx'
 import { ExportTab } from './export.tsx'
 import { ChallengesTab } from './challenges.tsx'
+import { answersFor, BriefTab } from './brief.tsx'
 
 export const SHAPES: [Shape, string][] = [['steady', 'Steady'], ['day', 'A whole day'], ['ramp', 'Slowly rising'], ['spike', 'Sudden rush'], ['bursty', 'In waves']]
 export const FAULTS: Record<Fault['kind'], string> = { down: 'stopped', slow: 'slow', errors: 'returning errors', limit: 'on a cut allowance' }
 
 export function LabPage({ id }: { id: string }) {
   const lab = useLab(id), { s, p, a, run, design, slot } = lab
-  const { tab } = useRoute(), list = useStore((x) => x.list)
+  const { tab } = useRoute(), list = useStore((x) => x.list), asks = useStore((x) => x.mine[id]?.asks)
   const [pick, setPick] = useState<string | undefined>(), [at, setAt] = useState<number | null>(null)
   const moment = at === null ? undefined : run.moments[Math.min(at, run.moments.length - 1)]
   useEffect(() => { setPick(undefined); setAt(null) }, [id])
@@ -34,7 +35,9 @@ export function LabPage({ id }: { id: string }) {
   const load = useMemo(() => loads(p, a, moment, run), [p, a, moment, run])
   const challenges = useChallenges(s, p, design.target, design.area, design.base), passed = challenges?.filter((c) => slot.done.includes(c.id)).length
   const ok = meets(run, s), over = a.over.length, missing = lab.controls.filter((c) => c.state === 'out').length, no = lab.board.members.filter((m) => m.vote === 'no').length
+  const answered = useMemo(() => (asks?.length ? answersFor(asks, a, run) : undefined), [asks, a, run])
   const tabs = [
+    ...(answered ? [{ id: 'brief', name: 'The brief', mark: answered.filter((x) => x.met === 'no').length || undefined }] : []),
     { id: 'run', name: 'Run', mark: run.duplicates || !ok ? '!' : undefined }, { id: 'limits', name: 'Limits', mark: over || undefined }, { id: 'fix', name: 'Fix' }, { id: 'cost', name: 'Cost' }, { id: 'evals', name: 'Tests', mark: lab.evals.gate === 'blind' ? '?' : lab.evals.failing || undefined },
     { id: 'govern', name: 'Safeguards', mark: missing || undefined }, { id: 'board', name: 'Board', mark: no || undefined }, { id: 'case', name: 'Business case' }, { id: 'compare', name: 'Compare' }, { id: 'export', name: 'Take it away' }, { id: 'challenges', name: 'Challenges', mark: challenges ? `${passed}/${challenges.length}` : undefined },
   ]
@@ -64,14 +67,14 @@ export function LabPage({ id }: { id: string }) {
     {!lab.stale && <Scores lab={lab} />}
     <div className="tabbar"><Tabs label="Look at this design" tabs={tabs} now={now} onPick={(t) => swap('lab', id, t)} /></div>
     <div className="band panel" role="tabpanel" id="panel" aria-labelledby={`tab-${now}`} tabIndex={-1}>
-      {lab.stale && ['board','challenges','govern'].includes(now) ? <p role="status">Recalculating evidence…</p> : now === 'run' ? <RunTab lab={lab} at={moment?.t} /> : now === 'limits' ? <LimitsTab lab={lab} onPick={setPick} /> : now === 'fix' ? <FixTab lab={lab} /> : now === 'cost' ? <CostTab lab={lab} /> : now === 'evals' ? <TestsTab lab={lab} /> : now === 'govern' ? <GovernTab lab={lab} /> : now === 'board' ? <BoardTab lab={lab} /> : now === 'case' ? <CaseTab lab={lab} /> : now === 'compare' ? <CompareTab lab={lab} /> : now === 'export' ? <ExportTab lab={lab} /> : challenges ? <ChallengesTab lab={lab} list={challenges} /> : <p role="status">Setting up the challenges…</p>}
+      {lab.stale && ['board','challenges','govern'].includes(now) ? <p role="status">Recalculating evidence…</p> : now === 'run' ? <RunTab lab={lab} at={moment?.t} /> : now === 'brief' && answered ? <BriefTab list={answered} /> : now === 'limits' ? <LimitsTab lab={lab} onPick={setPick} /> : now === 'fix' ? <FixTab lab={lab} /> : now === 'cost' ? <CostTab lab={lab} /> : now === 'evals' ? <TestsTab lab={lab} /> : now === 'govern' ? <GovernTab lab={lab} /> : now === 'board' ? <BoardTab lab={lab} /> : now === 'case' ? <CaseTab lab={lab} /> : now === 'compare' ? <CompareTab lab={lab} /> : now === 'export' ? <ExportTab lab={lab} /> : challenges ? <ChallengesTab lab={lab} list={challenges} /> : <p role="status">Setting up the challenges…</p>}
     </div>
   </>
 }
 export const clock = (t: number, all: number) => (all > 5400 ? `${Math.floor(t / 3600)}:${String(Math.floor((t % 3600) / 60)).padStart(2, '0')} h` : all > 120 ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : `${t.toFixed(0)} s`)
 function shareText(id: string): string {
   const hash = `#open--${designCode(id)}`
-  // Inside a hosted frame the page cannot see its own address, so it gives the code to paste under “Take it away”.
+  // Inside a frame the address of the page is not the one people see, so it gives the code to paste under “Take it away”.
   return framed ? hash : `${location.href.split('#')[0]}${hash}`
 }
 
@@ -85,6 +88,7 @@ function Scores({ lab }: { lab: Lab }) {
   </section>
 }
 
+const SPEAKS = { MCP: ' It speaks MCP, the common way for a model to find and use tools.', A2A: ' It speaks A2A, the common way for one agent to find another and hand it work.' } as const
 const WINDOW = { from: 0.35, to: 0.55 }
 function Station({ lab, id, close }: { lab: Lab; id: string; close: () => void }) {
   const { p, a, design, run, change } = lab, spec = p.parts[id]!, part = a.parts.get(id), stats = run.parts[id]
@@ -96,10 +100,11 @@ function Station({ lab, id, close }: { lab: Lab; id: string; close: () => void }
   const canBreak = spec.kind !== 'channel' && part.perRequest > 0
   return <div className="gap station-card">
     <div className="row between"><h2>{name}</h2><button type="button" className="quiet" onClick={close}>Close</button></div>
-    <p>{spec.why}</p>
+    <p>{spec.why}{spec.speaks ? SPEAKS[spec.speaks] : ''}</p>
     {part.options.length > 1 ? <Pick label="Product" value={part.product.id} options={part.options.map((o) => [o.id, `${o.name}${o.vendor && !o.name.includes(o.vendor) ? `, ${o.vendor}` : ''}`] as [string, string])} onChange={(v) => change((d) => ({ ...d, products: { ...d.products, [id]: v } }))} /> : <p className="soft">{part.product.name}</p>}
     <p className="soft">{part.product.blurb}</p>
     <dl className="facts two"><Fact name="Each use takes">{secs(part.ms / 1000)}</Fact><Fact name="Used">{part.perRequest >= 0.995 || part.perRequest === 0 ? `${fmt(part.perRequest)}×` : `1 in ${fmt(1 / part.perRequest)}`}<small>for each request</small></Fact><Fact name="Cost a month">{usd(usd_)}</Fact>{stats && stats.units > 0 && <Fact name="Running">{fmt(stats.units)}<small>{part.product.scale?.unit}s, {pct(stats.busy)} busy</small></Fact>}</dl>
+    {part.booked && <p><strong>Of its own:</strong> {unitsOf(part.booked.units, part.booked.unit)}, which carry {pct(part.booked.carries)} of the work.</p>}
     {uses.map((u) => <div key={u.what} className="use"><span>{u.what}</span><b>{fmt(u.used)} of {fmt(u.limit)}</b><Bar part={u.share} kind={u.share > 1 ? 'severe' : u.share > 0.72 ? 'busy' : ''} /><small>{u.basis === 'vendor' && u.source ? <a href={u.source} target="_blank" rel="noreferrer">Vendor limit</a> : 'Our assumption'}{u.raised ? '. Already raised from the starting limit of ' + fmt(u.first) + '.' : '.'}</small></div>)}
     {stats && stats.calls > 0 && (stats.failed + stats.turnedAway > 0) && <p><strong>In the last run:</strong> {fmt(stats.failed)} calls failed{stats.turnedAway ? `, ${fmt(stats.turnedAway)} of them turned away at a limit` : ''}.</p>}
     {canBreak && <div><h3>Break it for a while</h3><div className="row tight breaks"><button type="button" className="quiet" aria-pressed={has('down')} onClick={fault('down')}>Stop it</button><button type="button" className="quiet" aria-pressed={has('slow')} onClick={fault('slow', 8)}>Slow it down</button><button type="button" className="quiet" aria-pressed={has('errors')} onClick={fault('errors', 0.35)}>Make it fail</button>{uses.some((u) => u.rejects) && <button type="button" className="quiet" aria-pressed={has('limit')} onClick={fault('limit', 4)}>Cut its limit</button>}</div></div>}

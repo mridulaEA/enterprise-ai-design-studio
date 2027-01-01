@@ -1,69 +1,105 @@
 import { useMemo, useRef, useState } from 'react'
 import { drawingFrom, LINE_OF, problems, type Drawing, type Node } from '../../engine/canvas.ts'
 import { readCode } from '../../engine/codeimport.ts'
-import { definition } from '../../engine/replay.ts'
 import { describe } from '../../engine/describe.ts'
+import { asks, gist, MOST, TOPICS, type Ask, type RepoReading } from '../../engine/intake.ts'
+import { readDocument, READS, Unreadable, type Doc, type Entry } from '../../engine/reader.ts'
 import { TARGETS } from '../../engine/exports.ts'
 import { assess, fmt, newDesign, tokensPerCall, usd } from '../../engine/model.ts'
 import type { Kind, Line, Scenario } from '../../engine/types.ts'
 import { kindWords } from '../../library/kinds.ts'
 import { patternById, patterns } from '../../library/patterns.ts'
+import { SAMPLE_BRIEF } from '../../library/sample-brief.ts'
 import { scenarios } from '../../library/scenarios.ts'
+import { fromAddress, fromDrop, fromList, HOSTED, readAll } from '../files.ts'
 import { X, Y, rounded } from '../mapgeo.ts'
 import { go, href, swap } from '../route.ts'
-import { setSlot, slotOf, store, useStore } from '../store.ts'
-import { cx, LINES, Number_, Pick, Slide, Status, Switch, Table, Tabs } from '../ui.tsx'
+import { addMine, dropMine, store, useStore } from '../store.ts'
+import { canPickFolder, cx, FilePick, LINES, Number_, Pick, Slide, Status, Switch, Table, Tabs } from '../ui.tsx'
 
 const TABS = [{ id: 'describe', name: 'Describe it' }, { id: 'code', name: 'Read my code' }, { id: 'draw', name: 'Draw it' }, { id: 'estimate', name: 'Practise an interview' }] as const
 export function Studio({ tab }: { tab: string }) {
   const now = TABS.some((t) => t.id === tab) ? tab : 'describe', mine = useStore((s) => s.mine)
-  return <><header className="band slim"><h1>Bring your own</h1><p className="lead">Turn your own idea, code or sketch into a working system. Everything happens on this page.</p></header>
+  return <><header className="band slim"><h1>Bring your own</h1><p className="lead">Turn your own idea, document, code or sketch into a working system. Everything happens on this page.</p></header>
     <div className="tabbar"><Tabs label="Ways to begin" tabs={TABS} now={now} onPick={(t) => swap('studio', t)} /></div>
     <div className="band panel" role="tabpanel" id="panel" aria-labelledby={`tab-${now}`}>{now === 'describe' ? <Describe /> : now === 'code' ? <Code /> : now === 'draw' ? <Draw /> : <Estimate />}</div>
-    {Object.keys(mine).length > 0 && <section className="band tint"><div className="gap"><h2>Systems you have made</h2><ul className="near">{Object.entries(mine).map(([id, m]) => <li key={id}><a href={href('lab', id)}><b>{m.scenario.title}</b><small>{m.pattern.name}</small></a><button type="button" className="plain" aria-label={`Delete ${m.scenario.title}`} onClick={() => store.set((s) => { const { [id]: _, ...mine } = s.mine, { [id]: __, ...slots } = s.slots; return { mine, slots } })}>Delete</button></li>)}</ul></div></section>}</>
+    {Object.keys(mine).length > 0 && <section className="band tint"><div className="gap"><h2>Systems you have made</h2><ul className="near">{Object.entries(mine).map(([id, m]) => <li key={id}><a href={href('lab', id)}><b>{m.scenario.title}</b><small>{m.pattern.name}</small></a><button type="button" className="plain" aria-label={`Delete ${m.scenario.title}`} onClick={() => dropMine(id)}>Delete</button></li>)}</ul></div></section>}</>
 }
 /** Saves a system someone made and opens it in the lab. */
-function keep(scenario: Scenario, drawing?: Drawing, gone: string[] = []) {
-  const id = `mine-${Date.now().toString(36)}`, s = { ...scenario, id }
-  try {
-    const custom=definition({scenario:s, drawing})
-    store.set((x) => ({ mine: { ...x.mine, [id]: custom } }))
-  } catch {
-    window.alert('Check the drawing, request volume, timing and text. This system exceeds the supported limits.')
-    return
-  }
-  if (gone.length) setSlot(id, { design: { ...slotOf(id).design, removed: gone } })
-  go('lab', id)
+function keep(scenario: Scenario, more: Parameters<typeof addMine>[1] = {}, gone: string[] = []) {
+  const id = addMine(scenario, more, gone)
+  if (id) go('lab', id)
+  else document.getElementById('main')?.scrollIntoView({ block: 'start' })
 }
+const why = (e: unknown, other: string) => (e instanceof Unreadable ? e.message : other)
 
 /* ------------------------------ In words --------------------------------- */
 const EXAMPLES = ['A phone assistant for our insurance customers in Germany. About 12,000 calls a day. It must answer within 2 seconds, pass anything about injuries to a person, and update the claims system. We run on Azure.', 'An assistant for 4,500 employees that answers questions from our HR policies, with sources. It must not show managers why someone is on sick leave.', 'Automatically extract fields from 200k invoices a month and post them to SAP. We have our own data centre. Anything above $10,000 needs approval.']
+interface Brief { name: string; kind: Doc['kind']; pages: number; note?: string; asks: Ask[] }
 function Describe() {
+  const [brief, setBrief] = useState<Brief | null>(null), [off, setOff] = useState<ReadonlySet<string>>(new Set()), [all, setAll] = useState(false), [said, setSaid] = useState(''), [over, setOver] = useState(false)
   const [text, setText] = useState(EXAMPLES[0]!), [done, setDone] = useState(false), r = useMemo(() => describe(text), [text]), target = useStore((s) => s.target)
   const [pick, setPick] = useState<string | null>(null), [title, setTitle] = useState<string | null>(null), [day, setDay] = useState<number | null>(null), [fast, setFast] = useState<number | null>(null)
   const kind = pick ?? r.scenario.pattern, s: Scenario = { ...r.scenario, pattern: kind, title: title ?? r.scenario.title, load: { ...r.scenario.load, ...(day ? { perDay: day } : {}) }, slo: { ...r.scenario.slo, ...(fast ? { p95: fast } : {}) } }
   const change = (v: string) => { setText(v); setPick(null); setTitle(null); setDay(null); setFast(null) }
+  const open = (name: string, d: Doc) => { change(gist(d)); setBrief({ name, kind: d.kind, pages: d.pages.length, ...(d.note ? { note: d.note } : {}), asks: asks(d) }); setOff(new Set()); setAll(false); setSaid('') }
+  const load = async (f?: File) => { if (!f) return; if (f.size > 60e6) { setSaid('That file is over 60 MB.'); return } setSaid(`Reading ${f.name}…`); try { open(f.name, await readDocument(f.name, new Uint8Array(await f.arrayBuffer()))) } catch (e) { setSaid(why(e, 'That file could not be read. Try saving it again, or paste the text.')) } }
+  const wants = brief?.asks.filter((x) => !off.has(x.id)) ?? [], tick = (id: string) => setOff((o) => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n })
   return <div className="gap big"><form className="pair" onSubmit={(e) => { e.preventDefault(); setDone(true) }}>
-    <div className="gap"><label htmlFor="idea"><h2>What should it do?</h2></label><textarea id="idea" rows={9} value={text} onChange={(e) => change(e.target.value)} /><div className="row tight"><span className="soft">Or start from:</span>{['A phone line', 'A policy assistant', 'An invoice line'].map((n, i) => <button key={n} type="button" className="quiet" onClick={() => change(EXAMPLES[i]!)}>{n}</button>)}</div>
+    <div className={cx('gap', over && 'over')} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void load(e.dataTransfer.files[0]) }}><label htmlFor="idea"><h2>What should it do?</h2></label><textarea id="idea" rows={9} value={text} onChange={(e) => change(e.target.value)} />
+      <div className="row tight"><FilePick accept={READS} onFiles={(l) => void load(l[0])}>Choose a document</FilePick><button type="button" className="quiet" onClick={() => open(SAMPLE_BRIEF.name, SAMPLE_BRIEF.doc)}>Try a sample brief</button></div>
+      <p className="soft" aria-live="polite">{said || (brief ? `${brief.name}: ${brief.pages} ${brief.pages === 1 ? 'page' : 'pages'} read, ${brief.asks.length} ${brief.asks.length === 1 ? 'requirement' : 'requirements'} found${brief.asks.length >= MOST ? ', which is the most this page follows. Any later ones are left out' : ''}. The lines that say the most are above. ${brief.note ?? ''}` : 'PDF, Word, PowerPoint, Excel or text. You can also drop it here. It is read on this page and sent nowhere.')}</p>
+      <div className="row tight"><span className="soft">Or start from:</span>{['A phone line', 'A policy assistant', 'An invoice line'].map((n, i) => <button key={n} type="button" className="quiet" onClick={() => { change(EXAMPLES[i]!); setBrief(null); setSaid('') }}>{n}</button>)}</div>
       <p className="soft">It looks for words and numbers it knows. It does not understand the way a person does, so check what it found.</p></div>
     <div className="gap"><h2>What it found</h2><dl className="found">{r.found.map((f) => <div key={f.what + f.value}><dt>{f.what}</dt><dd><b>{f.value}</b><small>“{f.from}”</small></dd></div>)}</dl>{r.missing.length > 0 && <ul className="missing">{r.missing.map((m) => <li key={m}>{m}</li>)}</ul>}</div></form>
+    {brief && <div className="gap"><div className="head"><h2>What the document asks for</h2><p>{brief.asks.length ? 'Untick anything that is not a real requirement. In the lab, each one is followed to the part of the design that answers it.' : 'It holds no sentence that says what has to be done. Look for words such as “must” or “should”.'}</p></div>
+      {brief.asks.length > 0 && <><ul className="asks">{(all ? brief.asks : brief.asks.slice(0, 12)).map((x, i) => <li key={`${x.id}${i}`} className={cx(off.has(x.id) && 'off')}><label><input type="checkbox" checked={!off.has(x.id)} onChange={() => tick(x.id)} /><b>{x.id}</b><span>{x.text}</span></label><small>Page {x.page} · {TOPICS[x.topic]}{x.must ? '' : ' · a wish'}</small></li>)}</ul>{brief.asks.length > 12 && <button type="button" className="quiet" onClick={() => setAll(!all)}>{all ? 'Show the first 12' : `Show all ${brief.asks.length}`}</button>}</>}</div>}
     <div className="gap"><h2>The system that fits best</h2><div className="fits">{[...new Set([kind, r.scenario.pattern, ...r.patterns.map((x) => x.id)])].slice(0, 4).map((id) => { const q = patternById.get(id)!, why = r.patterns.find((x) => x.id === id); return <label key={id} className={id === kind ? 'on' : ''}><input type="radio" name="fit" checked={id === kind} onChange={() => setPick(id)} /><b>{q.name}</b><span>{q.short}</span>{why && <small>Because you wrote: {why.because.join(', ')}</small>}</label> })}</div></div>
     <div className="knobs"><fieldset><legend>Adjust it</legend><div className="pick"><label htmlFor="sys-name">Name</label><input id="sys-name" className="text" value={s.title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></div><Number_ label="Requests a day" value={s.load.perDay ?? 10000} min={1} max={1e9} onChange={setDay} /><Number_ label="Seconds, for 95 in 100" value={s.slo.p95} min={0.05} max={36000} step={0.1} onChange={setFast} /></fieldset></div>
-    <div className="row"><button type="button" className="main" onClick={() => { if (r.target || r.area) store.set({ ...(r.target ? { target: r.target } : {}), ...(r.area ? { area: r.area } : {}) }); keep(s) }}>Make it, on {TARGETS[r.target ?? target]}</button>{done && <span className="soft">Ready when you are.</span>}</div>
+    <div className="row"><button type="button" className="main" onClick={() => { if (r.target || r.area) store.set({ ...(r.target ? { target: r.target } : {}), ...(r.area ? { area: r.area } : {}) }); keep(s, brief ? { from: brief.name, ...(wants.length ? { asks: wants } : {}) } : {}) }}>Make it, on {TARGETS[r.target ?? target]}</button>{wants.length > 0 && <span className="soft">{wants.length} {wants.length === 1 ? 'requirement goes' : 'requirements go'} with it.</span>}{done && <span className="soft">Ready when you are.</span>}</div>
   </div>
 }
 
 /* ------------------------------ From code -------------------------------- */
 const SAMPLE = `from openai import OpenAI\nimport chromadb\nfrom fastapi import FastAPI\n\napp = FastAPI()\nclient = OpenAI()\ndocs = chromadb.Client().get_collection("policies")\n\n@app.post("/ask")\ndef ask(question: str):\n    hits = docs.query(query_texts=[question], n_results=5)\n    while True:\n        r = client.chat.completions.create(\n            model="gpt-latest",\n            tools=TOOLS,\n            messages=[{"role": "user", "content": str(hits) + question}],\n        )\n        print(r.choices[0].message.content)\n        if r.choices[0].finish_reason == "stop":\n            return r.choices[0].message.content\n        run_tool(r.choices[0].message.tool_calls)\n`
+const SKILLED = ['agent', 'crew', 'code', 'voice', 'chat', 'browser']
+/** Opens what was read as a system in the lab, with the same parts missing. */
+function see(pattern: string, missing: { kind: Kind }[], title: string, line: string, from: string, external: boolean) {
+  const p = patternById.get(pattern)!, lost = new Set(missing.map((m) => m.kind)), gone = Object.entries(p.parts).filter(([, x]) => !x.core && lost.has(x.kind)).map(([id]) => id), d = describe('')
+  return { gone, open: () => keep({ ...d.scenario, title: title.slice(0, 60), line, pattern: p.id, autonomy: SKILLED.includes(p.id) ? 3 : 0, systems: external || [...SKILLED, 'docs'].includes(p.id) ? ['Your main system'] : [] }, { from }, gone) }
+}
 function Code() {
+  const [repo, setRepo] = useState<RepoReading | null>(null), [address, setAddress] = useState(''), [busy, setBusy] = useState(false), [wrong, setWrong] = useState('')
+  const take = async (list: Promise<Entry[]> | Entry[], label = '') => { setBusy(true); setWrong(''); try { setRepo(await readAll(await list, label)) } catch (e) { setWrong(why(e, 'That could not be read. Try a zip of the repository.')) } setBusy(false) }
+  const fetchIt = async () => { setBusy(true); setWrong(''); try { const { label, list } = await fromAddress(address, setWrong); setRepo(await readAll(list, label)); setWrong('') } catch (e) { setWrong(why(e, 'That did not work. Download the repository as a zip and choose that instead.')) } setBusy(false) }
+  return <div className="gap big"><div className="gap" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { if (e.target instanceof HTMLTextAreaElement) return; e.preventDefault(); void take(fromDrop(e.dataTransfer)) }}><div className="head"><h2>A whole repository</h2><p>It is read on this page and never run. Installed packages and built files are left out.</p></div>
+      <div className="row intake">{canPickFolder && <FilePick folder onFiles={(l) => void take(fromList(l))}>Choose a folder</FilePick>}<FilePick accept=".zip" onFiles={(l) => void take(fromList(l))}>Choose a zip</FilePick>
+        <form className="row tight" onSubmit={(e) => { e.preventDefault(); void fetchIt() }}><label htmlFor="repo-at" className="sr">Address of a public repository</label><input id="repo-at" className="text" type="text" inputMode="url" autoComplete="off" placeholder="Or the address of a public one on GitHub" value={address} onChange={(e) => setAddress(e.target.value)} /><button type="submit" className="quiet" disabled={busy || !HOSTED.test(address.trim())}>Read it</button></form></div>
+      <p className="soft" aria-live="polite">{wrong || (busy ? 'Reading…' : 'With an address, this page asks GitHub for the files. Nothing else leaves your browser.')}</p></div>
+    {repo ? <Repo r={repo} close={() => setRepo(null)} /> : <OneFile />}</div>
+}
+function Smells({ list, where }: { list: (RepoReading['smells'][number] | ReturnType<typeof readCode>['smells'][number])[]; where: (x: { line: number; path?: string }) => string }) {
+  return <ul className="findings">{list.map((x, i) => <li key={i}><Status is={x.severity === 'high' ? 'severe' : x.severity === 'medium' ? 'busy' : 'good'}>{x.severity === 'high' ? 'Fix now' : x.severity === 'medium' ? 'Fix soon' : 'Look at'}</Status><div><h4>{x.title}</h4><p>{x.why} {x.fix}</p><code>{where(x)}{x.text ? `   ${x.text}` : ''}</code></div></li>)}</ul>
+}
+function Repo({ r, close }: { r: RepoReading; close: () => void }) {
+  const [all, setAll] = useState(false), target = useStore((s) => s.target), base = r.target ?? target, p = patternById.get(r.pattern)!, high = r.smells.filter((x) => x.severity === 'high').length
+  const s = see(r.pattern, r.missing, r.name, r.about || `Read from ${r.name}. It looks like this kind of system: ${p.short.toLowerCase()}.`, r.name, r.pieces.some((x) => x.kind === 'tools' || x.kind === 'external'))
+  return <><div className="split"><div className="gap"><h2>{r.name}</h2>{r.about && <p className="lead">{r.about}</p>}<p>{r.pieces.length ? <>It looks like this kind of system: <b>{p.name.toLowerCase()}</b>. {p.short}.</> : 'No part of an AI system was recognised in it.'}{r.pieces.length > 0 && !r.sure ? ' No AI library is used directly, so the parts below are only matched by name.' : ''}</p></div>
+      <dl className="facts two"><div className="fact"><dt>Files read</dt><dd>{fmt(r.read)}<small>{fmt(r.skipped)} left out</small></dd></div><div className="fact"><dt>Lines</dt><dd>{fmt(r.lines)}<small>{r.languages.slice(0, 3).map(([l, n]) => `${l} ${n}`).join(', ')}</small></dd></div></dl></div>
+    {r.clues.length > 0 && <p className="soft">Also there: {r.clues.join('; ')}.</p>}
+    <div className="gap"><h2>{high ? 'Fix these first' : 'Things to look at'}</h2>{r.smells.length ? <><Smells list={all ? r.smells : r.smells.slice(0, 8)} where={(x) => `${x.path ?? ''}${x.line ? `:${x.line}` : ''}`} />{r.smells.length > 8 && <button type="button" className="quiet" onClick={() => setAll(!all)}>{all ? 'Show the first 8' : `Show all ${r.smells.length}`}</button>}</> : <p>Nothing stands out. That only means these simple checks found nothing.</p>}</div>
+    <div className="pair"><div className="gap"><h2>Parts it uses</h2>{r.pieces.length ? <Table label="Parts found" head={['Part', 'First seen', 'Files']} rows={r.pieces.map((x) => [x.name, <code key="c">{x.path}:{x.line}</code>, x.files])} /> : <p>None.</p>}</div><div className="gap"><h2>Parts it does not have</h2>{r.missing.length ? <ul className="plainlist">{r.missing.map((m) => <li key={m.name}><b>{m.name}</b><small>{m.why}</small></li>)}</ul> : <p>Nothing obvious is missing.</p>}</div></div>
+    <div className="row"><button type="button" className="main" disabled={!r.pieces.length} onClick={() => { if (r.target) store.set({ target: r.target }); s.open() }}>See it as a system, on {TARGETS[base]}</button><button type="button" className="quiet" onClick={close}>Close it</button>{s.gone.length > 0 && <span className="soft">It opens with {s.gone.length} {s.gone.length === 1 ? 'part' : 'parts'} missing, just as your code has them missing.</span>}</div></>
+}
+function OneFile() {
   const [text, setText] = useState(SAMPLE), [name, setName] = useState('A small example'), [said, setSaid] = useState(''), r = useMemo(() => readCode(text), [text]), target = useStore((s) => s.target)
-  const p = patternById.get(r.pattern)!, lost = new Set(r.missing.map((m) => m.kind)), gone = Object.entries(p.parts).filter(([, x]) => !x.core && lost.has(x.kind)).map(([id]) => id)
-  const load = (f?: File) => { if (!f) return; if (f.size > 5e6) { setSaid('That file is over 5 MB.'); return } f.text().then((t) => { setText(t); setName(f.name); setSaid('') }) }
-  return <div className="gap big"><div className="pair"><div className="gap" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); load(e.dataTransfer.files[0]) }}><label htmlFor="src"><h2>Your code or notebook</h2></label><textarea id="src" className="mono" rows={17} value={text} spellCheck={false} onChange={(e) => { setText(e.target.value); setName('Pasted code') }} />
-    <div className="row"><label className="button file">Choose a file<input type="file" accept=".py,.ts,.tsx,.js,.mjs,.ipynb,.tf,.java,.go,.cs,.txt,.md,.yaml,.yml,.toml" onChange={(e) => load(e.target.files?.[0])} /></label><span className="soft">{said || `${name}. ${r.language}, ${fmt(r.lines)} lines${r.cells ? ` in ${r.cells} cells` : ''}. It is read here and never run.`}</span></div></div>
-    <div className="gap"><h2>{r.smells.filter((x) => x.severity === 'high').length ? 'Fix these first' : 'Things to look at'}</h2>{r.error && <p>{r.error}</p>}{r.smells.length ? <ul className="findings">{r.smells.map((x, i) => <li key={i}><Status is={x.severity === 'high' ? 'severe' : x.severity === 'medium' ? 'busy' : 'good'}>{x.line ? `Line ${x.line}` : 'Whole file'}</Status><div><h4>{x.title}</h4><p>{x.why} {x.fix}</p>{x.text && <code>{x.text}</code>}</div></li>)}</ul> : <p>Nothing stands out. That only means these simple checks found nothing.</p>}</div></div>
+  const p = patternById.get(r.pattern)!, s = see(r.pattern, r.missing, name.replace(/\.[a-z]+$/i, ''), `Read from ${name}. It looks like this kind of system: ${p.short.toLowerCase()}.`, name, false)
+  const load = (f?: File) => { if (!f) return; if (f.size > 5e6) { setSaid('That file is over 5 MB.'); return } void f.text().then((t) => { setText(t); setName(f.name); setSaid('') }) }
+  return <><div className="pair"><div className="gap" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); load(e.dataTransfer.files[0]) }}><label htmlFor="src"><h2>Or one file or notebook</h2></label><textarea id="src" className="mono" rows={17} value={text} spellCheck={false} onChange={(e) => { setText(e.target.value); setName('Pasted code') }} />
+    <div className="row"><FilePick accept=".py,.ts,.tsx,.js,.mjs,.ipynb,.tf,.java,.go,.cs,.txt,.md,.yaml,.yml,.toml" onFiles={(l) => load(l[0])}>Choose a file</FilePick><span className="soft">{said || `${name}. ${r.language}, ${fmt(r.lines)} lines${r.cells ? ` in ${r.cells} cells` : ''}.`}</span></div></div>
+    <div className="gap"><h2>{r.smells.filter((x) => x.severity === 'high').length ? 'Fix these first' : 'Things to look at'}</h2>{r.error && <p>{r.error}</p>}{r.smells.length ? <Smells list={r.smells} where={(x) => (x.line ? `Line ${x.line}` : 'The whole file')} /> : <p>Nothing stands out. That only means these simple checks found nothing.</p>}</div></div>
     <div className="pair"><div className="gap"><h2>Parts it uses</h2>{r.pieces.length ? <Table label="Parts found" head={['Part', 'Line', 'Seen in']} rows={r.pieces.map((x) => [x.name, x.line, <code key="c">{x.text}</code>])} /> : <p>No part of an AI system was recognised.</p>}</div><div className="gap"><h2>Parts it does not have</h2><ul className="plainlist">{r.missing.map((m) => <li key={m.name}><b>{m.name}</b><small>{m.why}</small></li>)}</ul></div></div>
-    <div className="row"><button type="button" className="main" disabled={!r.pieces.length} onClick={() => { const d = describe(''); keep({ ...d.scenario, title: name.replace(/\.[a-z]+$/i, '').slice(0, 50), line: `Read from ${name}. It looks like this kind of system: ${p.short.toLowerCase()}.`, pattern: p.id, autonomy: ['agent', 'crew', 'code', 'voice'].includes(p.id) ? 3 : 0, systems: ['agent', 'crew', 'docs', 'voice', 'code'].includes(p.id) ? ['Your main system'] : [] }, undefined, gone) }}>See it as a system, on {TARGETS[target]}</button><span className="soft">{gone.length ? `It opens with ${gone.length} parts missing, just as your code has them missing.` : ''}</span></div></div>
+    <div className="row"><button type="button" className="main" disabled={!r.pieces.length} onClick={s.open}>See it as a system, on {TARGETS[target]}</button><span className="soft">{s.gone.length ? `It opens with ${s.gone.length} parts missing, just as your code has them missing.` : ''}</span></div></>
 }
 
 /* ------------------------------- By hand --------------------------------- */
@@ -79,8 +115,7 @@ function Draw() {
   const link = (from: string, to: string) => { if (from !== to && !d.edges.some((e) => e.from === from && e.to === to)) put((x) => ({ ...x, edges: [...x.edges, { from, to, label: 'calls', n: 1, p: 1, later: false, effect: false }] })) }
   const add = (kind: Kind) => { const from = node ?? d.nodes[0], line = LINE_OF[kind], id = `n${Date.now().toString(36)}`; let x = from ? from.at[0] + 1.4 : 1, y = from ? from.at[1] + ({ request: 0, knowledge: 2, action: 2, background: 3, control: -2 } as Record<Line, number>)[line] : 2; y = Math.min(7, Math.max(0, y)); while (d.nodes.some((n) => Math.abs(n.at[0] - x) < 0.9 && Math.abs(n.at[1] - y) < 0.7)) x += 1.2; put((q) => ({ ...q, nodes: [...q.nodes, { id, kind, name: kindWords[kind].name, at: [x, y], line }], edges: from && kind !== 'channel' ? [...q.edges, { from: from.id, to: id, label: 'calls', n: 1, p: 1, later: ['trace', 'evals', 'monitor', 'approval', 'trainer'].includes(kind), effect: false }] : q.edges })); setPick(id) }
   const move = (id: string, dx: number, dy: number) => put((x) => ({ ...x, nodes: x.nodes.map((n) => (n.id === id ? { ...n, at: [Math.min(9, Math.max(0, +(n.at[0] + dx).toFixed(1))), Math.min(7, Math.max(0, +(n.at[1] + dy).toFixed(1)))] } : n)) }))
-  const make = () => {
-    const s = describe('').scenario; keep({ ...s, title: title.trim() || 'My design', line: 'A design you drew by hand.', pattern: 'mine', load: { perDay: day, steps: d.steps }, slo: { p95: goal, ok: 99 }, systems: d.nodes.filter((n) => n.kind === 'external').map((n) => n.name), autonomy: d.nodes.some((n) => n.kind === 'tools' || n.kind === 'external') ? 2 : 0 }, d) }
+  const make = () => { const s = describe('').scenario; keep({ ...s, title: title.trim() || 'My design', line: 'A design you drew by hand.', pattern: 'mine', load: { perDay: day, steps: d.steps }, slo: { p95: goal, ok: 99 }, systems: d.nodes.filter((n) => n.kind === 'external').map((n) => n.name), autonomy: d.nodes.some((n) => n.kind === 'tools' || n.kind === 'external') ? 2 : 0 }, { drawing: d }) }
   return <div className="gap big"><div className="row between"><Pick label="Start from" value="" options={[['', 'This drawing'], ...patterns.map((p) => [p.id, p.name] as [string, string])]} onChange={(v) => { const p = patternById.get(v); if (p) { put(() => drawingFrom(p, p.defaults.steps ?? 1)); setPick(null); setTitle(`My ${p.name.toLowerCase()}`) } }} /><Pick label="Add a part" value={'' as Kind} options={[['' as Kind, 'Choose one…'], ...(Object.entries(kindWords) as [Kind, { name: string }][]).map(([k, w]) => [k, w.name] as [Kind, string])]} onChange={(k) => k && add(k)} /><div className="row tight"><button type="button" className="quiet" aria-pressed={join} disabled={!node} onClick={() => setJoin(!join)}>{join ? 'Now choose where it goes' : 'Draw an arrow from here'}</button><button type="button" className="quiet" disabled={!past.length} onClick={() => { setD(past[past.length - 1]!); setPast(past.slice(0, -1)) }}>Undo</button></div></div>
     <div className="draw"><div className="scroll"><svg ref={svg} className="map canvas" viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Your drawing" onPointerMove={(e) => { const g = drag.current; if (!g) return; const [x, y] = at(e), c = Math.round(((x - 60 - g.dx) / X) * 5) / 5, r = Math.round(((y - 50 - g.dy) / Y) * 5) / 5; if (!g.moved) { g.moved = true; setPast((l) => [...l, d].slice(-40)) } setD((q) => ({ ...q, nodes: q.nodes.map((n) => (n.id === g.id ? { ...n, at: [Math.min(9, Math.max(0, c)), Math.min(7, Math.max(0, r))] } : n)) })) }} onPointerUp={() => { drag.current = null }} onPointerLeave={() => { drag.current = null }}>
       <defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke" /></marker></defs>
@@ -95,7 +130,7 @@ function Draw() {
 }
 
 /* ------------------------------- Practice -------------------------------- */
-const PRACTICE = scenarios.filter((s) => ['rag', 'agent', 'docs', 'voice', 'sql', 'gateway', 'crew', 'author'].includes(s.pattern))
+const PRACTICE = scenarios.filter((s) => ['rag', 'agent', 'docs', 'voice', 'sql', 'gateway', 'crew', 'author', 'chat', 'notes', 'browser'].includes(s.pattern))
 function Estimate() {
   const [n, setN] = useState(() => Math.floor((Date.now() / 6e4) % PRACTICE.length)), s = PRACTICE[n % PRACTICE.length]!, p = patternById.get(s.pattern)!, target = useStore((x) => x.target), area = useStore((x) => x.area), base = useStore((x) => x.base)
   const a = useMemo(() => assess(s, p, newDesign(s, p, target, area, base, true)), [s, p, target, area, base]), main = [...a.parts.values()].find((x) => x.spec.model === 'main')!

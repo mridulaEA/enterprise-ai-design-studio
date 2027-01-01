@@ -1,8 +1,9 @@
-import type { Design, Fault, Pattern, Scenario, Shape } from './types.ts'
+import type { Design, Fault, Pattern, Scenario, Shape, Target } from './types.ts'
 import type { Terms } from './finance.ts'
 import { defaultKnobs, productsFor } from './model.ts'
 import { LINE_OF, patternFrom, type Drawing } from './canvas.ts'
 import { CONTROL_LIST } from './governance.ts'
+import { TOPICS, type Ask, type Topic } from './intake.ts'
 import { kindWords } from '../library/kinds.ts'
 import { scenarioById } from '../library/scenarios.ts'
 import { patternById } from '../library/patterns.ts'
@@ -27,10 +28,17 @@ export interface Definition {
   scenario: Scenario
   pattern: Pattern
   drawing?: Drawing
+  /** The document or code it was made from, and what that document asked for. */
+  from?: string
+  asks?: Ask[]
 }
 export interface Opened extends Definition {
   replay: Replay
   warning: string
+}
+/** Products that were split or renamed after people had saved designs with them. */
+const MOVED: Record<string, Partial<Record<Target, string>>> = {
+  'own-medium-gcp': { neutral: 'own-medium-open' },
 }
 export const legacyWarning =
   'Older design. Missing replay settings use defaults, including seed 7 and sample size 900. Results can differ from the original.'
@@ -55,7 +63,14 @@ export function designFile(replay: Replay, custom?: Definition) {
     engine: ENGINE,
     ...snapshot(replay),
     ...(custom
-      ? { custom: { scenario: custom.scenario, ...(custom.drawing ? { drawing: custom.drawing } : {}) } }
+      ? {
+          custom: {
+            scenario: custom.scenario,
+            ...(custom.drawing ? { drawing: custom.drawing } : {}),
+            ...(custom.from ? { from: custom.from } : {}),
+            ...(custom.asks?.length ? { asks: custom.asks } : {}),
+          },
+        }
       : {}),
   }
 }
@@ -102,6 +117,29 @@ function id(x: unknown): string {
   const key = text(x, 48)
   check(/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(key) && !Object.hasOwn(Object.prototype, key), 'component ID')
   return key
+}
+
+/** What a brief asked for. The words came from someone's document, so they are only ever shown as text. */
+function origin(c: Record<string, unknown>): Pick<Definition, 'from' | 'asks'> {
+  const words = (x: unknown, max: number) =>
+    text(typeof x === 'string' ? x.replace(/[\u0000-\u001f\u007f]+/g, ' ') : x, max)
+  return {
+    ...(c.from === undefined ? {} : { from: words(c.from, 300) }),
+    ...(c.asks === undefined
+      ? {}
+      : {
+          asks: array(c.asks, 400, (item) => {
+            const a = record(item)
+            return {
+              id: words(a.id, 40),
+              text: words(a.text, 1000),
+              page: num(a.page, 0, 1e5, true),
+              topic: one(a.topic, Object.keys(TOPICS) as Topic[]),
+              must: flag(a.must),
+            }
+          }),
+        }),
+  }
 }
 
 /** Reconstruct only the subset produced by Describe, Read my code and Draw it. */
@@ -170,11 +208,16 @@ export function definition(value: unknown): Definition {
   if (scenario.pattern !== 'mine') {
     const pattern = patternById.get(scenario.pattern)
     check(pattern && c.drawing === undefined, 'system pattern')
-    return { scenario, pattern }
+    return { scenario, pattern, ...origin(c) }
   }
   const drawing = readDrawing(c.drawing)
   check(scenario.load.steps === drawing.steps, 'drawing step count')
-  return { scenario, drawing, pattern: { ...patternFrom(drawing, kindWords, scenario.title), id: key } }
+  return {
+    scenario,
+    drawing,
+    pattern: { ...patternFrom(drawing, kindWords, scenario.title), id: key },
+    ...origin(c),
+  }
 }
 export function readDrawing(value: unknown): Drawing {
   const d = record(value),
@@ -268,10 +311,13 @@ export function readReplay(
     commit: [0, 1],
     tuning: [0, 9, true],
     reviewShare: [0, 1],
+    reserve: [0, 1.2],
   }
+  // Settings that came after the first version 2 files. A file without them means the usual setting.
+  const added = ['reserve', 'spill', 'links', 'checkFirst']
   for (const key of Object.keys(k)) check(Object.hasOwn(knobs, key), 'knob')
   for (const key of Object.keys(knobs) as (keyof typeof knobs)[]) {
-    if (legacy && !Object.hasOwn(k, key)) continue
+    if ((legacy || added.includes(key)) && !Object.hasOwn(k, key)) continue
     const v = k[key]
     if (key === 'tier' || key === 'helperTier') knobs[key] = one(v, ['small', 'medium', 'large'])
     else if (key === 'standby') knobs.standby = array(v, 64, part)
@@ -279,13 +325,15 @@ export function readReplay(
     else Object.assign(knobs, { [key]: num(v, ...limits[key]!) })
   }
   const products = Object.fromEntries(
-    Object.entries(record(d.products)).map(([key, v]) => {
-      const name = part(key)
-      check(
-        productsFor(p.parts[name]!.kind, target, base).some((y) => y.id === v),
-        'product',
-      )
-      return [name, v as string]
+    Object.entries(record(d.products)).flatMap(([key, v]) => {
+      const name = part(key),
+        now = typeof v === 'string' ? (MOVED[v]?.[target] ?? v) : ''
+      const offered = productsFor(p.parts[name]!.kind, target, base).some((y) => y.id === now)
+      // In saved work, a product that is no longer offered gives way to the usual choice.
+      // It must not lock everything else away.
+      if (!offered && legacy) return []
+      check(offered, 'product')
+      return [[name, now]]
     }),
   )
   const removed = array(d.removed, 64, part)

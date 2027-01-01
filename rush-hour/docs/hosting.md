@@ -23,10 +23,10 @@ In this repository two apps share one site, which GitHub serves from the `gh-pag
 
 | Address | App | Comes from |
 | --- | --- | --- |
-| `/` | Forma | the root of the branch |
-| `/rush-hour/` | Rush Hour | the `rush-hour` folder of the branch |
+| <https://studio.enterpriseaitech.com/> | Forma | the root of the branch |
+| <https://studio.enterpriseaitech.com/rush-hour/> | Rush Hour | the `rush-hour` folder of the branch |
 
-To update Rush Hour there, run `npm run build` and replace the contents of that folder with the contents of `dist`. Leave the rest of the branch alone.
+To update Rush Hour there, run `npm run build` and replace the contents of that folder with the contents of `dist`. Leave the rest of the branch alone, above all `CNAME`, which holds the site's own address, and `.nojekyll`. Then open a pull request to `gh-pages`.
 
 ### Automated GitHub Pages workflow
 
@@ -45,6 +45,18 @@ This policy is enough for the built folder:
 default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
 ```
 
+It also keeps the page from reaching any other address. To let people read a public repository by its address, add `connect-src https://api.github.com https://raw.githubusercontent.com`. Without it they can still choose a folder or a zip.
+
+## Inside a company portal
+
+The studio works inside another page's frame. If that frame is sandboxed, allow scripts, downloads and the same origin, or saving will not work:
+
+```html
+<iframe src="/rush-hour/" sandbox="allow-scripts allow-same-origin allow-downloads" title="Rush Hour"></iframe>
+```
+
+The policy above already limits which pages may frame it. Add your portal to `frame-ancestors`.
+
 ## For a team
 
-Work stays in each person's browser. To share a design, send the link from *Copy link* or the design file from *Take it away*. To keep designs under review, store the files in a repository and run `npm run simulate -- --design file.json` on each change.
+Work stays in each person's browser. They can move it to another computer from *Your work*. To share a design, send the link from *Copy link* or the design file from *Take it away*. To keep designs under review, store the files in a repository and run `npm run simulate -- --design file.json` on each change.

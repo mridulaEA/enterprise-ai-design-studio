@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AUTONOMY, materials, readiness, type Control, type Theme } from '../../engine/governance.ts'
-import { pct } from '../../engine/model.ts'
+import { pct, privateLinks } from '../../engine/model.ts'
 import { setSlot } from '../store.ts'
 import { Choice, cx, Fact, Status, Table } from '../ui.tsx'
 import { Head } from './lab.tsx'
@@ -17,9 +17,10 @@ function mend(lab: Lab, c: Control): (() => void) | undefined {
     case 'permission': return back('policy', 'identity', 'vector', 'graph')
     case 'tools': return back('tools')
     case 'person': return back('approval') ?? (lab.a.desk && lab.a.desk.need > lab.a.desk.have ? () => knob({ capStep: d.knobs.capStep + 1 }) : () => knob({ reviewShare: usual }))
-    case 'twice': return () => knob({ idempotent: true })
-    case 'sandbox': return back('sandbox')
+    case 'twice': return () => knob({ idempotent: true, checkFirst: false })
+    case 'sandbox': return back('sandbox', 'browser')
     case 'residency': return () => knob({ regional: true })
+    case 'links': return privateLinks(lab.a.parts.values()).length && !d.knobs.links ? () => knob({ links: true }) : undefined
     case 'less': case 'guard': return back('guard')
     case 'tests': return back('evals')
     case 'facts': return back('vector', 'graph', 'warehouse')

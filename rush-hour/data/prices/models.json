@@ -10,7 +10,11 @@
     "openai-limits": "https://developers.openai.com/api/docs/guides/rate-limits",
     "azure": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
     "azure-limits": "https://learn.microsoft.com/en-us/azure/foundry/openai/quotas-limits",
-    "google": "https://aistudio.google.com/docs/pricing"
+    "google": "https://aistudio.google.com/docs/pricing",
+    "azure-ptu": "https://learn.microsoft.com/en-us/azure/foundry/openai/how-to/provisioned-throughput-sizing",
+    "google-pt": "https://docs.cloud.google.com/vertex-ai/generative-ai/docs/provisioned-throughput/supported-models",
+    "bedrock-tiers": "https://docs.aws.amazon.com/bedrock/latest/userguide/service-tiers-inference.html",
+    "google-cloud": "https://cloud.google.com/vertex-ai/generative-ai/pricing"
   },
   "models": {
     "bedrock-haiku-5-5": {
@@ -32,7 +36,16 @@
         20000000,
         40000000
       ],
-      "limitBasis": "vendor"
+      "limitBasis": "vendor",
+      "reserve": {
+        "unit": "block of 1,000 tokens a minute",
+        "tpm": 1000,
+        "out": 5,
+        "cached": 0.1,
+        "min": 100,
+        "step": 10,
+        "source": "bedrock-tiers"
+      }
     },
     "bedrock-sonnet-5-6": {
       "name": "Claude Sonnet 5.6 on Bedrock",
@@ -53,7 +66,16 @@
         12000000,
         24000000
       ],
-      "limitBasis": "vendor"
+      "limitBasis": "vendor",
+      "reserve": {
+        "unit": "block of 1,000 tokens a minute",
+        "tpm": 1000,
+        "out": 5,
+        "cached": 0.05,
+        "min": 100,
+        "step": 10,
+        "source": "bedrock-tiers"
+      }
     },
     "bedrock-opus-5-6": {
       "name": "Claude Opus 5.6 on Bedrock",
@@ -73,7 +95,16 @@
       "tpmSteps": [
         60000000
       ],
-      "limitBasis": "vendor"
+      "limitBasis": "vendor",
+      "reserve": {
+        "unit": "block of 1,000 tokens a minute",
+        "tpm": 1000,
+        "out": 5,
+        "cached": 0.05,
+        "min": 100,
+        "step": 10,
+        "source": "bedrock-tiers"
+      }
     },
     "azure-luna": {
       "name": "GPT-6 Luna on Microsoft Foundry",
@@ -100,7 +131,16 @@
         "cached": 0.012,
         "out": 0.6
       },
-      "limitBasis": "vendor"
+      "limitBasis": "vendor",
+      "reserve": {
+        "unit": "PTU",
+        "tpm": 59400,
+        "out": 5,
+        "cached": 0.1,
+        "min": 15,
+        "step": 5,
+        "source": "azure-ptu"
+      }
     },
     "azure-terra": {
       "name": "GPT-6.1 Terra on Microsoft Foundry",
@@ -127,7 +167,16 @@
         "cached": 0.06,
         "out": 6
       },
-      "limitBasis": "vendor"
+      "limitBasis": "vendor",
+      "reserve": {
+        "unit": "PTU",
+        "tpm": 5950,
+        "out": 5,
+        "cached": 0.05,
+        "min": 15,
+        "step": 5,
+        "source": "azure-ptu"
+      }
     },
     "azure-sol": {
       "name": "GPT-6.2 Sol on Microsoft Foundry",
@@ -154,7 +203,16 @@
         "cached": 0.12,
         "out": 12
       },
-      "limitBasis": "vendor"
+      "limitBasis": "vendor",
+      "reserve": {
+        "unit": "PTU",
+        "tpm": 2950,
+        "out": 5,
+        "cached": 0.05,
+        "min": 15,
+        "step": 5,
+        "source": "azure-ptu"
+      }
     },
     "gemini-3-5-flash-lite": {
       "name": "Gemini 3.5 Flash-Lite",
@@ -169,7 +227,16 @@
         20000000
       ],
       "source": "google",
-      "limitBasis": "assumption"
+      "limitBasis": "assumption",
+      "reserve": {
+        "unit": "GSU",
+        "tpm": 201600,
+        "out": 9,
+        "cached": 0.1,
+        "min": 1,
+        "step": 1,
+        "source": "google-pt"
+      }
     },
     "gemini-3-8-flash": {
       "name": "Gemini 3.8 Flash",
@@ -184,7 +251,16 @@
         20000000
       ],
       "source": "google",
-      "limitBasis": "assumption"
+      "limitBasis": "assumption",
+      "reserve": {
+        "unit": "GSU",
+        "tpm": 40500,
+        "out": 5,
+        "cached": 0.1,
+        "min": 1,
+        "step": 1,
+        "source": "google-pt"
+      }
     },
     "gemini-4-carbon": {
       "name": "Gemini 4 Carbon",
@@ -199,7 +275,16 @@
         16000000
       ],
       "source": "google",
-      "limitBasis": "assumption"
+      "limitBasis": "assumption",
+      "reserve": {
+        "unit": "GSU",
+        "tpm": 15600,
+        "out": 5,
+        "cached": 0.05,
+        "min": 1,
+        "step": 1,
+        "source": "google-pt"
+      }
     },
     "anthropic-haiku-5-5": {
       "name": "Claude Haiku 5.5 direct",
@@ -320,6 +405,54 @@
       "source": "openai",
       "limitSource": "openai-limits",
       "limitBasis": "vendor"
+    },
+    "tuned-aws": {
+      "name": "Your tuned Nova 2 Lite on Bedrock",
+      "vendor": "AWS",
+      "tier": "small",
+      "in": 0.3,
+      "cached": 0.075,
+      "out": 2.5,
+      "tpm": 4000000,
+      "tpmSteps": [
+        8000000,
+        16000000
+      ],
+      "source": "bedrock",
+      "limitBasis": "assumption",
+      "tuned": true
+    },
+    "tuned-azure": {
+      "name": "Your tuned GPT-4.1 mini on Azure",
+      "vendor": "Azure",
+      "tier": "small",
+      "in": 0.4,
+      "cached": 0.1,
+      "out": 1.6,
+      "tpm": 2000000,
+      "tpmSteps": [
+        5000000,
+        10000000
+      ],
+      "source": "azure",
+      "limitBasis": "assumption",
+      "tuned": true
+    },
+    "tuned-gcp": {
+      "name": "Your tuned Gemini 3.5 Flash-Lite",
+      "vendor": "Google Cloud",
+      "tier": "small",
+      "in": 0.3,
+      "cached": 0.03,
+      "out": 2.5,
+      "tpm": 4000000,
+      "tpmSteps": [
+        8000000,
+        16000000
+      ],
+      "source": "google-cloud",
+      "limitBasis": "assumption",
+      "tuned": true
     }
   },
   "notes": "Azure allowances follow its tier table; the studio starts at tier 3 (2.5 million) because tier 1 is only 250,000 tokens a minute. Anthropic figures are the Build tier, input plus output. OpenAI figures are the Launch tier. Google does not publish one fixed figure per model, so its allowances are planning assumptions."

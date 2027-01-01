@@ -3,7 +3,10 @@ import type { Call, Line, Pattern } from '../engine/types.ts'
 /** Turns a pattern into a transit map: each line runs through its stations, bends at 45°, and joins the others where one part calls another. */
 export type Pt = [number, number]
 export interface Track { line: Line; from: string; to: string; pts: Pt[]; d: string; join: boolean }
-export interface Geo { w: number; h: number; at: Record<string, Pt>; tracks: Track[]; hubs: Set<string>; side: Record<string, 'below' | 'above' | 'left' | 'right' | 'corner'>; signs: { line: Line; id: string; x: number; y: number; w: number; text: string }[]; route: (stops: string[]) => Pt[]; joins: (ids: ReadonlySet<string>) => Set<number> }
+export interface Geo { w: number; h: number; at: Record<string, Pt>; tracks: Track[]; hubs: Set<string>; side: Record<string, 'below' | 'above' | 'left' | 'right' | 'corner'>; route: (stops: string[]) => Pt[]; joins: (ids: ReadonlySet<string>) => Set<number> }
+/** A rectangle: left, top, right, bottom. */
+export type Box = [number, number, number, number]
+export interface Sign { line: Line; id: string; x: number; y: number; w: number; text: string }
 export const X = 116, Y = 66
 const PAD = { l: 84, r: 156, t: 62, b: 66 }
 const LINES: Line[] = ['background', 'control', 'knowledge', 'action', 'request']
@@ -39,22 +42,38 @@ function callers(p: Pattern): Map<string, string[]> {
 const NAMES: Record<Line, string> = { request: 'Request', knowledge: 'Knowledge', action: 'Action', background: 'Background', control: 'Control' }
 /** Points every few pixels along every line, for checking what would sit on top of one. */
 const sample = (tracks: Track[]): Pt[] => tracks.flatMap((t) => t.pts.slice(1).flatMap((q, i) => { const a = t.pts[i]!, n = Math.ceil(far(a, q) / 6); return Array.from({ length: n + 1 }, (_, k): Pt => [a[0] + ((q[0] - a[0]) * k) / (n || 1), a[1] + ((q[1] - a[1]) * k) / (n || 1)]) }))
-/** Each line's name sits beside one of its stations, in the first place where nothing else runs. */
-function signs(p: Pattern, at: Record<string, Pt>, tracks: Track[], width: number, side: Geo['side']): Geo['signs'] {
-  const dots = sample(tracks)
-  const words = Object.keys(p.parts).map((i) => ({ x: at[i]![0], y: at[i]![1] + (side[i] === 'above' || side[i] === 'corner' ? -30 : 36) }))
-  const out: Geo['signs'] = []
+const radius = (geo: Geo, id: string) => (geo.hubs.has(id) ? 13 : 9.5)
+/** Where a station's name starts, and the room it takes. */
+export function label(geo: Geo, id: string, lines: string[], product?: string): { x: number; y: number; anchor: 'start' | 'middle' | 'end'; box: Box } {
+  const [x, y] = geo.at[id]!, r = radius(geo, id), side = geo.side[id]!, more = (lines.length - 1) * 17 + (product ? 16 : 0)
+  const at = side === 'corner' ? x - 13 : side === 'left' ? x - r - 12 : side === 'right' ? x + r + 12 : x, first = side === 'corner' ? y - r - 9 - more : side === 'above' ? y - r - 12 - more : side === 'below' ? y + r + 21 : y + r + 17
+  const wide = Math.max(...lines.map((t) => t.length * 7.8), (product?.length ?? 0) * 6.3), anchor = side === 'left' || side === 'corner' ? 'end' : side === 'right' ? 'start' : 'middle', left = anchor === 'end' ? at - wide : anchor === 'start' ? at : at - wide / 2
+  return { x: at, y: first, anchor, box: [left, first - 13, left + wide, first + more + 5] }
+}
+/** Each line's name sits beside one of its stations, or on a long stretch of the line, in the first place where nothing else is. */
+export function signs(p: Pattern, geo: Geo, names: Box[]): Sign[] {
+  const { at, tracks, w: width } = geo, dots = tracks.map((t) => ({ line: t.line, pts: sample([t]) })), out: Sign[] = []
+  const meets = (a: Box, b: Box, gap: number) => a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap
   for (const line of LINES) {
     const mine = Object.keys(p.parts).filter((i) => p.parts[i]!.line === line).sort((a, b) => at[b]![0] - at[a]![0])
     if (!mine.length) continue
-    const text = NAMES[line], w = Math.round(text.length * 8.2 + 18)
-    const free = (x: number, y: number) => x > 2 && x + w < width - 2 && !dots.some(([a, b]) => a > x - 7 && a < x + w + 5 && b > y - 5 && b < y + 29) && !words.some((t) => Math.abs(t.x - (x + w / 2)) < w / 2 + 34 && Math.abs(t.y - (y + 12)) < 26) && !out.some((s) => Math.abs(s.x - x) < Math.max(s.w, w) + 6 && Math.abs(s.y - y) < 28)
-    const spots = [...mine.map((id) => ({ id, x: at[id]![0] + 22, y: at[id]![1] - 12 })), ...[...mine].reverse().map((id) => ({ id, x: at[id]![0] - 22 - w, y: at[id]![1] - 12 })), ...mine.map((id) => ({ id, x: at[id]![0] - w / 2, y: at[id]![1] + 56 })), ...mine.map((id) => ({ id, x: at[id]![0] - w / 2, y: at[id]![1] - 42 }))]
-    const spot = spots.find((s) => free(s.x, s.y)) ?? spots[0]!
-    out.push({ line, text, w, ...spot })
+    const text = NAMES[line], w = Math.round(text.length * 8.2 + 18), back = [...mine].reverse()
+    const wrong = (x: number, y: number, on?: Line) => {
+      const box: Box = [x, y, x + w, y + 24]
+      return (x < 2 || x + w > width - 2 ? 100 : 0) + names.filter((n) => meets(box, n, 3)).length * 30 + out.filter((s) => meets(box, [s.x, s.y, s.x + s.w, s.y + 24], 4)).length * 40
+        + dots.reduce((n, t) => n + (t.line === on ? 0 : t.pts.filter(([a, b]) => a > x - 7 && a < x + w + 5 && b > y - 5 && b < y + 29).length), 0)
+    }
+    const beside = (ids: string[], dx: number, dy: number) => ids.map((id) => ({ id, x: at[id]![0] + dx, y: at[id]![1] + dy, on: undefined as Line | undefined }))
+    // A stretch has to be long enough to show some line on both sides of the sign.
+    const along = tracks.filter((t) => t.line === line).flatMap((t) => t.pts.slice(1).flatMap((b, i) => { const a = t.pts[i]!; return Math.abs(a[1] - b[1]) < 1 && Math.abs(a[0] - b[0]) > w + 48 ? [{ id: t.to, x: (a[0] + b[0] - w) / 2, y: a[1] - 12, on: line as Line | undefined }] : [] }))
+    const spots = [...beside(mine, 22, -12), ...beside(back, -22 - w, -12), ...beside(mine, -w / 2, 56), ...beside(mine, -w / 2, -42), ...along, ...beside(mine, -w / 2, 72), ...beside(mine, -w / 2, -58)]
+    const best = spots.map((s) => ({ s, bad: wrong(s.x, s.y, s.on) })).reduce((a, b) => (b.bad < a.bad ? b : a)).s
+    out.push({ line, text, w, id: best.id, x: best.x, y: best.y })
   }
   return out
 }
+/** The whole drawing, grown where a name or a sign needs more room than the margin gives. */
+export const frame = (geo: Geo, boxes: Box[]): Box => boxes.reduce<Box>((f, b) => [Math.min(f[0], b[0] - 4), Math.min(f[1], b[1] - 4), Math.max(f[2], b[2] + 4), Math.max(f[3], b[3] + 6)], [0, 0, geo.w, geo.h])
 const memo = new WeakMap<Pattern, Geo>()
 export function geometry(p: Pattern): Geo {
   const had = memo.get(p)
@@ -119,7 +138,7 @@ export function geometry(p: Pattern): Geo {
     legs.set(key, out); used.set(key, through)
     return out
   }
-  const geo: Geo = { w, h, at, tracks, hubs, side, signs: signs(p, at, tracks, w, side), route: (stops) => stops.slice(1).flatMap((s, i) => leg(stops[i]!, s)),
+  const geo: Geo = { w, h, at, tracks, hubs, side, route: (stops) => stops.slice(1).flatMap((s, i) => leg(stops[i]!, s)),
     // The tracks needed to join up a few stations, including the stretches that run past closed ones.
     joins: (some) => { const list = ids.filter((i) => some.has(i)), out = new Set<number>(); for (const i of list.slice(1)) { leg(list[0]!, i); for (const n of used.get(`${list[0]!}>${i}`) ?? []) out.add(n) } tracks.forEach((t, n) => { if (some.has(t.from) && some.has(t.to)) out.add(n) }); return out } }
   memo.set(p, geo)
