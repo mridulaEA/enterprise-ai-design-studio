@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish to GitHub Pages
+        description: Publish to GitHub Pages (replaces the whole site)
         type: boolean
         default: false
 

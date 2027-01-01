@@ -2,6 +2,8 @@
 
 An enterprise AI design studio you can drive. Pick a real business use of AI, turn up the load, watch where it stops, fix it, and price it on AWS, Azure, Google Cloud, a hybrid setup or a cloud-neutral stack.
 
+**[Open the live studio](https://mridulaea.github.io/enterprise-ai-design-studio/rush-hour/)**
+
 Every system is drawn as a transit map. Parts are stations, the jobs they do are lines, and the small circles moving along them are requests from the last test run.
 
 ![A launch-day system at three times its planned load. Two stations have turned red and a line of waiting requests has formed at one of them.](docs/img/lab.png)
