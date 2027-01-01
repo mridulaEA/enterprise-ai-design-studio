@@ -13,7 +13,7 @@ export interface Challenge {
   check: (s: State) => { done: boolean; says: string }
 }
 const ran = (s: State, sc: Scenario, needs: (r: Run) => boolean = () => true) => !!s.run && needs(s.run) && meets(s.run, sc)
-const score = (r: Run | undefined, goal: number) => (r ? `Last run: ${(r.okRate * 100).toFixed(1)}% worked, 95 in 100 within ${near(r.p95, goal)}.` : 'Press Run to test it.')
+const score = (r: Run | undefined, goal: number) => r && !r.requests ? 'Untested. Run again with more traffic.' : (r ? `Last run: ${(r.okRate * 100).toFixed(1)}% worked, 95 in 100 within ${near(r.p95, goal)}.` : 'Press Run to test it.')
 
 export function challengesFor(s: Scenario, p: Pattern, base: Design): Challenge[] {
   const plain = newDesign(s, p, base.target, base.area, base.base, true)

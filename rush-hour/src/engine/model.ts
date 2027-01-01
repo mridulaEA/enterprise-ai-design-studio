@@ -48,7 +48,10 @@ export interface Part {
   slots: number; minUnits: number; maxUnits: number; peakUnits: number; pool?: string
   /** Limits in force for this design, after fitting them to today's load. Filled in by `assess`. */
   tokens?: Ladder; caps: Ladder[]; servers?: Ladder
+  /** Model destinations after product overrides and routing. */
+  destinations?: Destination[]
 }
+export interface Destination { product: Product; share: number; ms: number; allowance?: Ladder }
 /** A limit and where it can go next. `first` is what a new account gets; `now` is what this design has. */
 export interface Ladder { first: number; now: number; next: number[]; raised: boolean }
 export interface Use { first: number; raised: boolean; part: string; what: string; unit: string; used: number; limit: number; share: number; breaksAt: number; basis: 'vendor' | 'assumption'; source?: string; how: string; raise?: number[]; kind: 'servers' | 'tokens' | 'cap'; rejects: boolean
@@ -95,6 +98,31 @@ export const num = (x: Num | undefined, vars: Vars, other: number) => (x === und
 
 export interface Resolved { design: Design; scenario: Scenario; pattern: Pattern; work: Workload; parts: Map<string, Part>; plan: Call[]; flow: Vars; peakRps: number; requests: number }
 
+/** Give the surviving alternatives the whole request if an optional destination was removed. */
+function routePlan(calls: Call[], parts: Map<string, Part>, flow: Vars): Call[] {
+  const weights = new Map<string, number>()
+  for (const c of calls) if (c.choice && parts.has(c.to)) {
+    weights.set(c.choice, (weights.get(c.choice) ?? 0) + num(c.p, flow, 1))
+  }
+  return calls.map(c => {
+    if (c.inside) c = { ...c, inside: routePlan(c.inside, parts, flow) }
+    if (!c.choice) return c
+    const total = weights.get(c.choice)
+    return { ...c, p: total && parts.has(c.to) ? num(c.p, flow, 1) / total : 0 }
+  })
+}
+
+/** All consumers use the same resolved distribution, including the self-hosted case. */
+function destinations(p: Part, k: Knobs): Destination[] {
+  const primary = { product: p.product, share: 1, ms: p.ms }
+  if (p.spec.model === 'helper' || p.spec.model === 'judge' || p.product.model?.selfHosted || !(k.smallShare > 0)) return [primary]
+  const small = p.options.find(o => o.model?.tier === 'small' && !o.model.selfHosted)
+  if (!small || small.id === p.product.id) return [primary]
+  const share = Math.min(1, k.smallShare)
+  const ms = evaluate(p.spec.ms ?? small.ms, { ...p.vars, ttft: small.model!.ttftMs, tps: small.model!.tps })
+  return [{ ...primary, share: 1 - share }, { product: small, share, ms }].filter(x => x.share > 0)
+}
+
 /** Turns a scenario, a pattern and a set of choices into concrete parts with products, sizes and demand. */
 export function resolve(scenario: Scenario, pattern: Pattern, design: Design): Resolved {
   const k = design.knobs
@@ -124,19 +152,21 @@ export function resolve(scenario: Scenario, pattern: Pattern, design: Design): R
     let left = times
     for (const c of calls) {
       if (c.unless && parts.has(c.unless)) continue
-      const m = (c.later ? times * (left / times || 0) : left) * num(c.n, flow, 1) * num(c.p, flow, 1)
+      // Background work (e.g. tracing) still runs when the answer was cached.
+      const m = (c.later ? times : left) * num(c.n, flow, 1) * num(c.p, flow, 1)
       const part = parts.get(c.to)
       if (part) part.perRequest += m
       if (c.inside) count(c.inside, m * num(c.repeat, flow, 1))
       if (c.hit && part) left *= 1 - num(c.hit, flow, 0)
     }
   }
-  count(pattern.plan, 1)
+  const plan = routePlan(pattern.plan, parts, flow)
+  count(plan, 1)
 
   // A limit that can never be raised rules a product out when today's load would not fit under it.
   for (const part of parts.values()) {
     if (design.products[part.id] || part.kind === 'model' || part.kind === 'identity') continue
-    const rate = (peakRps / design.load) * part.perRequest
+    const rate = work.perDay * work.peak / (work.hours * 3600) * part.perRequest
     const fits = (o: Product) => (o.caps ?? []).every((c) => c.raise?.length || !c.rejects || evaluate(c.use, { ...work, peak: rate, calls: 0, text: 240, days: 30, units: 1 } as Vars) * HEADROOM <= (design.area === 'eu' ? c.eu ?? c.limit : c.limit))
     if (!fits(part.product)) part.product = part.options.find(fits) ?? part.product
   }
@@ -153,9 +183,9 @@ export function resolve(scenario: Scenario, pattern: Pattern, design: Design): R
       ttft: m?.ttftMs ?? 0, tps: m?.tps ?? 1, steps: work.steps,
     }
     part.ms = part.spec.ms ? evaluate(part.spec.ms, part.vars) : evaluate(part.product.ms, part.vars)
-    if (m && !helper && k.smallShare > 0) {
-      const quick = part.options.find((o) => o.model?.tier === 'small' && !o.model.selfHosted)?.model
-      if (quick) part.ms = part.ms * (1 - k.smallShare) + (quick.ttftMs + part.vars.out! / quick.tps * 1000) * k.smallShare
+    if (m) {
+      part.destinations = destinations(part, k)
+      part.ms = part.destinations.reduce((total, x) => total + x.ms * x.share, 0)
     }
     part.holdMs = part.ms
     const scale = part.product.scale
@@ -167,7 +197,7 @@ export function resolve(scenario: Scenario, pattern: Pattern, design: Design): R
       if (pool) part.pool = pool
     }
   }
-  return { design, scenario, pattern, work, parts, plan: pattern.plan, flow, peakRps, requests }
+  return { design, scenario, pattern, work, parts, plan, flow, peakRps, requests }
 }
 
 export const HEADROOM = 1.25
@@ -186,7 +216,46 @@ export function ladder(first: number, raise: number[] | undefined, today: number
   return { first, now: rest[at]!, next: rest.slice(at + 1, at + 3), raised: rest[at]! > first }
 }
 /** Tokens that count toward a model's allowance. Repeated tokens read from the prompt cache do not. */
-export const tokensPerCall = (p: Part, k: Knobs) => (p.vars.in! + p.vars.out!) * (p.spec.model === 'main' || !p.spec.model ? 1 - k.smallShare : 1)
+export const tokensPerCall = (p: Part, k: Knobs) => (p.vars.in! + p.vars.out!) * (1 - k.batchShare)
+
+/** A product has one allowance across helpers, main models and small-model routes. */
+function tokenUses(parts: Map<string, Part>, work: Workload, design: Design): Use[] {
+  const k = design.knobs
+  type Contributor = { part: Part; destination: Destination; baseline: number }
+  const pools = new Map<string, Contributor[]>()
+  const peak = work.perDay * work.peak / (work.hours * 3600)
+  for (const part of parts.values()) for (const destination of part.destinations ?? []) {
+    const { product, share } = destination
+    if (!Number.isFinite(product.model?.tpm)) continue
+    const baseline = peak * 60 * part.perRequest * share * (part.vars.in! + part.vars.out!)
+    const pool = pools.get(product.id) ?? []
+    pool.push({ part, destination, baseline })
+    pools.set(product.id, pool)
+  }
+  return [...pools.values()].map(pool => {
+    const owner = pool.reduce((a, b) => a.baseline >= b.baseline ? a : b)
+    const { product } = owner.destination
+    const m = product.model!
+    const baseline = pool.reduce((n, x) => n + x.baseline, 0)
+    const base = ladder(m.tpm, m.tpmSteps, baseline, k.quotaStep)
+    const limit = base.now * k.routes
+    const allowance = { ...base, now: limit, next: base.next.map(x => x * k.routes) }
+    const details = pool.map(({ part, destination }) => {
+      destination.allowance = allowance
+      if (part.product.id === product.id) part.tokens = allowance
+      const calls = part.vars.peak! * 60 * destination.share
+      return part.name + ' (' + fmt(calls) + ' calls/min × ' + fmt(tokensPerCall(part, k)) + ' tokens)'
+    })
+    const demand = baseline * (1 - k.batchShare)
+    const used = demand * design.load
+    return {
+      part: owner.part.id, kind: 'tokens', what: 'Tokens a minute · ' + product.name, unit: 'tokens a minute',
+      used, limit, first: base.first, raised: base.raised, share: used / limit, breaksAt: demand > 0 ? limit / demand : Infinity,
+      basis: m.limitBasis, ...(m.limitSource ? { source: m.limitSource } : {}), rejects: true, soft: false,
+      ...(allowance.next.length ? { raise: allowance.next } : {}), how: details.join(' + '),
+    }
+  })
+}
 
 const TARGET_BUSY = 0.7
 /** Hours of real review work in one person's day. */
@@ -201,6 +270,7 @@ export function assess(scenario: Scenario, pattern: Pattern, design: Design): As
   const waits = new Map<string, number>()
   const time = (calls: Call[]): { mean: number; var: number } => {
     let mean = 0, variance = 0, left = 1
+    const alternatives = new Map<string, number>()
     for (const c of calls) {
       if (c.unless && parts.has(c.unless)) continue
       const part = parts.get(c.to)
@@ -213,7 +283,14 @@ export function assess(scenario: Scenario, pattern: Pattern, design: Design): As
       const n = num(c.n, flow, 1) * num(c.p, flow, 1) * left
       mean += n * held
       const cv = part?.product.cv ?? 0.3
-      const ownVar = part ? (part.ms * cv) ** 2 + (waits.get(c.to) ?? 0) ** 2 : 0
+      const serviceVar = part?.destinations?.reduce((v, x) => v + x.share * ((x.ms * (x.product.cv ?? 0.3)) ** 2 + (x.ms - part.ms) ** 2), 0)
+      const ownVar = part ? (serviceVar ?? (part.ms * cv) ** 2) + (waits.get(c.to) ?? 0) ** 2 : 0
+      if (c.choice) {
+        // Exclusive calls cannot both consume time in a single request.
+        const previous = alternatives.get(c.choice) ?? 0
+        variance -= 2 * previous * n * held
+        alternatives.set(c.choice, previous + n * held)
+      }
       // Loop counts vary from request to request, which widens the slow end.
       variance += n * (ownVar + inner.var * loops) + (loops > 1 ? loops * 0.5 * inner.mean ** 2 * n : 0) + (n < 1 ? n * (1 - n) * held ** 2 : 0)
       if (c.hit && part) left *= 1 - num(c.hit, flow, 0)
@@ -225,7 +302,7 @@ export function assess(scenario: Scenario, pattern: Pattern, design: Design): As
     for (const p of parts.values()) {
       if (!p.product.scale) continue
       const busy = p.vars.peak! * p.holdMs / 1000 / p.slots
-      const today = busy / design.load
+      const today = busy / (design.load || 1)
       const cap = ladder(p.product.scale.max, p.product.scale.raise, today, p.kind === 'model' ? k.quotaStep : k.serverStep).now
       if (k.warm > 0) p.minUnits = Math.max(p.product.scale.min, Math.min(cap, Math.ceil((busy / TARGET_BUSY) * k.warm)))
       p.maxUnits = Math.max(p.minUnits, cap)
@@ -239,8 +316,9 @@ export function assess(scenario: Scenario, pattern: Pattern, design: Design): As
   sizes(); t = time(r.plan); sizes(); t = time(r.plan)
 
   /* ------------------------------ Limits ------------------------------- */
-  const uses: Use[] = []
-  const load = design.load
+  const uses: Use[] = tokenUses(parts, work, design)
+  // Zero adoption still provisions minimum resources, but has no moving demand.
+  const load = design.load || 1
   const need = (p: Part) => p.vars.peak! * p.holdMs / 1000 / p.slots
   const poolNeed = (pool: string, atOne: boolean) => [...parts.values()].filter((p) => p.pool === pool).reduce((a, p) => a + Math.max(p.minUnits, need(p) / (atOne ? load : 1)), 0)
   for (const p of parts.values()) {
@@ -265,15 +343,6 @@ export function assess(scenario: Scenario, pattern: Pattern, design: Design): As
         how: `${fmt(p.vars.peak!)} a second × ${fmt(p.holdMs / 1000)} seconds each ÷ ${p.slots} at once = ${fmt(own)} ${scale.unit}${own === 1 ? '' : 's'}${others > 0.01 ? `, plus ${fmt(others)} used by other parts` : ''}`,
       })
     }
-    if (p.product.model && Number.isFinite(p.product.model.tpm)) {
-      const m = p.product.model
-      const tokens = p.vars.peak! * 60 * tokensPerCall(p, k) * (1 - k.batchShare)
-      // Fitted to the plain design, so savings such as a smaller prompt show up as extra room.
-      const plain = p.vars.peak! / load * 60 * (p.vars.in! + p.vars.out!)
-      const l = ladder(m.tpm, m.tpmSteps, plain, k.quotaStep)
-      p.tokens = { ...l, now: l.now * k.routes, next: l.next.map((x) => x * k.routes) }
-      add({ kind: 'tokens', what: 'Tokens a minute', unit: 'tokens a minute', used: tokens, basis: m.limitBasis, ...(m.limitSource ? { source: m.limitSource } : {}), rejects: true, how: `${fmt(p.vars.peak! * 60)} calls a minute × ${fmt(tokensPerCall(p, k))} tokens that count` }, p.tokens)
-    }
     p.caps = (p.product.caps ?? []).map((c) => {
       const used = evaluate(c.use, p.vars)
       let l: Ladder
@@ -297,29 +366,32 @@ export function assess(scenario: Scenario, pattern: Pattern, design: Design): As
   /* ------------------------------- Cost -------------------------------- */
   const bill: Bill[] = []
   for (const p of parts.values()) {
-    for (const l of p.product.price) {
-      let qty = Math.max(0, evaluate(l.qty, p.vars) - (l.free ?? 0))
-      let price = design.area === 'eu' ? l.price.eu ?? l.price.us : l.price.us
-      let note = ''
-      const model = p.product.model
-      if (model && !model.selfHosted) {
-        const kind = l.qty.includes('cached') ? 'cached' : l.qty.includes('out') ? 'out' : 'in'
-        const rateOf = (id: string) => { const m = modelRows[id]!; const reg = design.area === 'eu' ? m.regionalEu ?? m.regional : m.regional; return k.regional && reg ? reg[kind] : m[kind] }
-        price = rateOf(p.product.id)
-        if (p.spec.model !== 'helper' && p.spec.model !== 'judge' && k.smallShare > 0) {
-          const quick = p.options.find((o) => o.model?.tier === 'small' && !o.model.selfHosted)
-          if (quick) { price = price * (1 - k.smallShare) + rateOf(quick.id) * k.smallShare; note = `, with ${pct(k.smallShare)} sent to ${quick.name}` }
+    for (const { product, share } of p.destinations ?? [{ product: p.product, share: 1 }]) {
+      const vars = share === 1 ? p.vars : { ...p.vars, calls: p.vars.calls! * share }
+      const routed = share !== 1 || product.id !== p.product.id
+      for (const l of product.price) {
+        let qty = Math.max(0, evaluate(l.qty, vars) - (l.free ?? 0))
+        let price = design.area === 'eu' ? l.price.eu ?? l.price.us : l.price.us
+        let note = ''
+        const model = product.model
+        if (model && !model.selfHosted) {
+          const kind = l.qty.includes('cached') ? 'cached' : l.qty.includes('out') ? 'out' : 'in'
+          const row = modelRows[product.id]!
+          const reg = design.area === 'eu' ? row.regionalEu ?? row.regional : row.regional
+          price = k.regional && reg ? reg[kind] : row[kind]
+          if (routed) note = ', ' + pct(share) + ' routed to ' + product.name
+          if (k.batchShare > 0) { price *= 1 - 0.5 * k.batchShare; note += `, ${pct(k.batchShare)} at the half-price batch rate` }
+        } else if (/units|hours/.test(l.qty)) {
+          if (k.arm && /^(vCPU|Memory)$/.test(l.what)) { price *= 0.8; note += ', on ARM processors' }
+          if (k.commit > 0 && p.kind !== 'approval') { price *= 1 - 0.28 * k.commit; note += `, ${pct(k.commit)} on a one-year commitment` }
         }
-        if (k.batchShare > 0) { price *= 1 - 0.5 * k.batchShare; note += `, ${pct(k.batchShare)} at the half-price batch rate` }
-      } else if (/units|hours/.test(l.qty)) {
-        if (k.arm && /^(vCPU|Memory)$/.test(l.what)) { price *= 0.8; note += ', on ARM processors' }
-        if (k.commit > 0 && p.kind !== 'approval') { price *= 1 - 0.28 * k.commit; note += `, ${pct(k.commit)} on a one-year commitment` }
+        if (k.standby.includes(p.id) && /units|hours|gb/.test(l.qty)) { qty *= 2; note += ', twice, for a second live copy' }
+        const usd = qty * price
+        if (!Number.isFinite(usd)) qty = 0
+        const what = routed ? l.what + ' · ' + product.name : l.what
+        bill.push({ part: p.id, what, usd: Number.isFinite(usd) ? usd : 0, price, unit: l.price.per, basis: l.price.basis, ...(l.price.source ? { source: l.price.source } : {}), usOnly: design.area === 'eu' && l.price.eu === undefined && l.price.basis === 'vendor' && !model,
+          how: `${explain(l.qty, vars, WORDS)}${l.free ? `, less ${fmt(l.free)} free` : ''}${note}` })
       }
-      if (k.standby.includes(p.id) && /units|hours|gb/.test(l.qty)) { qty *= 2; note += ', twice, for a second live copy' }
-      const usd = qty * price
-      if (!Number.isFinite(usd)) qty = 0
-      bill.push({ part: p.id, what: l.what, usd: Number.isFinite(usd) ? usd : 0, price, unit: l.price.per, basis: l.price.basis, ...(l.price.source ? { source: l.price.source } : {}), usOnly: design.area === 'eu' && l.price.eu === undefined && l.price.basis === 'vendor' && !model,
-        how: `${explain(l.qty, p.vars, WORDS)}${l.free ? `, less ${fmt(l.free)} free` : ''}${note}` })
     }
   }
   const byPart = new Map<string, number>()

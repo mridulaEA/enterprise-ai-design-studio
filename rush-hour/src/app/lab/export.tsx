@@ -1,21 +1,27 @@
 import { useState } from 'react'
 import { brief, EXPORTS } from '../../engine/exports.ts'
 import { zip } from '../../engine/zip.ts'
-import { designCode, openCode } from '../store.ts'
+import { designCode, openCode, store } from '../store.ts'
 import { go } from '../route.ts'
 import { canSave, Copy, useSaver } from '../ui.tsx'
 import { Head } from './lab.tsx'
 import type { Lab } from './use.ts'
 
 export function ExportTab({ lab }: { lab: Lab }) {
-  const [pick, setPick] = useState('pack'), [which, setWhich] = useState(0), [said, setSaid] = useState(''), [code, setCode] = useState(''), save = useSaver()
-  const x = EXPORTS.find((e) => e.id === pick)!, pack = { ...lab, declared: lab.declared }, files = x.files(pack), file = files[Math.min(which, files.length - 1)]!
+  const [pick, setPick] = useState(lab.id.startsWith('mine-')?'design':'pack'), [which, setWhich] = useState(0), [said, setSaid] = useState(''), [code, setCode] = useState(''), save = useSaver()
+  if(lab.stale)return <p role="status">Waiting for the current run before exporting…</p>
+  const x = EXPORTS.find((e) => e.id === pick)!, pack = { ...lab, replay:lab.slot, custom:store.get().mine[lab.id] }, files = x.files(pack), file = files[Math.min(which, files.length - 1)]!
   const mine = lab.id.startsWith('mine'), own = lab.id.replace(/--/g, '-')
   const keep = (name: string, data: Parameters<typeof save>[1]) => async () => { try { await save(name, data); setSaid(`${name} is ready.`) } catch { setSaid('It was not saved. You can copy it instead.') } }
   const everything = () => EXPORTS.flatMap((e) => { const f = e.files(pack); return f.map((y) => ({ name: f.length > 1 ? `${own}/${e.id}/${y.name}` : `${own}/${y.name}`, text: y.text })) })
-  const open = (text: string) => { const t = text.trim(); let id: string | null = null; if (t.startsWith('{')) { try { const f = JSON.parse(t) as { format?: string; design?: { scenario: string; target: string; area: string; base: string; load: number; knobs: unknown; removed: string[]; products: unknown; faults: unknown }; declared?: string[] }; if (f.format === 'rush-hour-design' && f.design) { const d = f.design; id = openCode(Array.from(new TextEncoder().encode(JSON.stringify({ s: d.scenario, t: d.target, a: d.area, b: d.base, l: d.load, k: d.knobs, r: d.removed, p: d.products, f: d.faults, c: f.declared })), (b) => b.toString(16).padStart(2, '0')).join('')) } } catch { /* not a design file */ } } else id = openCode(t.replace(/^.*#?open--/, '')); if (id) { setCode(''); setSaid(''); go('lab', id) } else setSaid('That is not a design this studio can open.') }
+  const open = (text: string) => {
+    const id = openCode(text)
+    if(id){setCode('');setSaid('');go('lab',id)}
+    else setSaid('That is not a design this studio can open.')
+  }
   return <div className="gap big">
     <div className="row between"><Head title="Take it away">Everything below is written from the design on screen, as it stands now.</Head><button type="button" className="main" onClick={() => keep(`${own}.zip`, zip(everything()))()}>Save it all in one zip</button></div>
+    {mine && <p className="note">Share the design file instead of a link. It includes your system description and any drawing. Review it before sharing. Opening a duplicate creates a separate copy.</p>}
     <div className="exports"><ul>{EXPORTS.map((e) => <li key={e.id}><button type="button" aria-pressed={e.id === pick} onClick={() => { setPick(e.id); setWhich(0); setSaid('') }}><b>{e.name}</b><small>{e.for}</small></button></li>)}</ul>
       <div className="gap"><p>{x.what}</p>
         {files.length > 1 && <div className="row tight">{files.map((f, i) => <button key={f.name} type="button" className="quiet" aria-pressed={f === file} onClick={() => setWhich(i)}>{f.name}</button>)}</div>}

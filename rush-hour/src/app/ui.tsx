@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { TARGETS } from '../engine/exports.ts'
 import type { Area, Cloud, Line, Target } from '../engine/types.ts'
 
@@ -79,10 +79,14 @@ export function Copy({ text, children = 'Copy' }: { text: string | (() => string
   return <button type="button" className="quiet" onClick={async () => { const t = typeof text === 'function' ? text() : text; try { await navigator.clipboard.writeText(t); setSaid('Copied') } catch { const a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); setSaid(ok ? 'Copied' : 'Select the text and copy it') } }} aria-live="polite">{said || children}</button>
 }
 /** Runs a stepwise search a few milliseconds at a time, so the page never freezes. */
-export function useSearch<P extends { done: number; of: number }, R>() {
+export function useSearch<P extends { done: number; of: number }, R>(key: string) {
   const [state, set] = useState<{ busy: boolean; done: number; of: number; result?: R }>({ busy: false, done: 0, of: 1 })
   const turn = useRef(0)
-  useEffect(() => () => { turn.current++ }, [])
+  // A result is valid only for the inputs that started its search.
+  useLayoutEffect(() => {
+    set({ busy:false,done:0,of:1 })
+    return () => { turn.current++ }
+  }, [key])
   const start = (g: Generator<P, R>) => {
     const mine = ++turn.current
     set({ busy: true, done: 0, of: 1 })

@@ -8,6 +8,8 @@ import { plan, type Brief } from './planner'
 import { simulate, type Config } from './engine'
 import { readRevision, providers, fresh, fmt, usd, time, fields, type Design } from './design'
 import { Choice } from './Controls'
+import { readRun, type Receipt, type Progress } from './live'
+import { LiveProgress, RunDetails } from './LiveRun'
 
 const pages = import.meta.env.MODE === 'pages'
 
@@ -86,6 +88,8 @@ export function Generator({
   const [draft, preview] = useState<Draft>()
   const [error, problem] = useState('')
   const [pending, wait] = useState(false)
+  const [receipt, setReceipt] = useState<Receipt>()
+  const [event, setEvent] = useState<Progress>()
   const controller = useRef<AbortController | null>(null)
   useEffect(() => {
     if (pages || location.protocol === 'file:') return
@@ -115,6 +119,8 @@ export function Generator({
     e.preventDefault()
     if (pending) return
     problem('')
+    setReceipt(undefined)
+    setEvent(undefined)
     wait(true)
     try {
       if (input.brief.trim().length < 8) throw Error('Please give a more specific description.')
@@ -126,7 +132,7 @@ export function Generator({
         controller.current = new AbortController()
         const response = await fetch('/api/design', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
           body: JSON.stringify(
             existing
               ? {
@@ -148,7 +154,11 @@ export function Generator({
           throw Error(
             'Could not generate a reviewed design. Check the endpoint configuration or use the local planner.',
           )
-        const result = await response.json()
+        const result = await readRun<{ blueprint: Blueprint; scenario: Scenario; review: string }>(
+          response,
+          setEvent,
+          setReceipt,
+        )
         generated = readBlueprint(result.blueprint)
         narrative = result.scenario
         if (
@@ -186,7 +196,13 @@ export function Generator({
         test: custom.test,
       })
     } catch (e) {
-      problem(e instanceof Error ? e.message : 'Could not produce a valid design.')
+      problem(
+        controller.current?.signal.aborted
+          ? 'Generation canceled.'
+          : e instanceof Error
+            ? e.message
+            : 'Could not produce a valid design.',
+      )
     } finally {
       wait(false)
     }
@@ -220,6 +236,7 @@ export function Generator({
           <p>{draft.review}</p>
         </div>
         <AgentSummary s={item} c={cfg} />
+        {!pages && receipt && <RunDetails run={receipt} />}
         <h3>Design steps</h3>
         <ol>
           {draft.stages.map((text, i) => (
@@ -229,7 +246,13 @@ export function Generator({
         <h3>Acceptance test</h3>
         <p>{draft.test}</p>
         <div className="end">
-          <button className="outline" onClick={() => preview(undefined)}>
+          <button
+            className="outline"
+            onClick={() => {
+              preview(undefined)
+              setReceipt(undefined)
+            }}
+          >
             Edit brief
           </button>
           <button className="primary" onClick={() => open(draft.design)}>
@@ -350,12 +373,19 @@ export function Generator({
           </div>
         </div>
       </fieldset>
+      {!pages && pending && event && <LiveProgress event={event} />}
+      {!pages && live && !pending && error && receipt && <RunDetails run={receipt} />}
       {error && (
         <p className="gen-alert" role="alert">
           {error}
         </p>
       )}
       <div className="end">
+        {pending && live && (
+          <button type="button" className="outline" onClick={() => controller.current?.abort()}>
+            Cancel generation
+          </button>
+        )}
         {!existing && (
           <button
             type="button"

@@ -5,23 +5,22 @@ import { Chart } from '../charts.tsx'
 import { setSlot } from '../store.ts'
 import { cx, Fact, Status, Table } from '../ui.tsx'
 import { clock, FAULTS, Head } from './lab.tsx'
-import { quickRun, type Lab } from './use.ts'
+import type { Lab } from './use.ts'
 
 const OUT: Record<Trace['outcome'], string> = { ok: 'Worked', late: 'Gave up waiting', failed: 'Failed', limited: 'Turned away' }
 export function RunTab({ lab, at }: { lab: Lab; at: number | undefined }) {
-  const { s, p, a, design, slot, id } = lab
-  const [long, setLong] = useState<{ key: string; n: number } | null>(null), [open, setOpen] = useState<number | null>(null)
-  const key = JSON.stringify([design, slot.shape, slot.seed])
-  const run = long?.key === key ? quickRun(s, p, design, slot.shape, slot.seed, long.n) : lab.run
+  const { s, a, slot, id, run } = lab
+  const [open, setOpen] = useState<number | null>(null)
   const ok = meets(run, s), name = (i: string) => a.parts.get(i)?.name ?? i
   const traces = [...run.traces].sort((x, y) => Number(x.outcome === 'ok') - Number(y.outcome === 'ok') || y.took - x.took).slice(0, 8)
   const trace = traces.find((t) => t.id === open) ?? traces[0]
   const busy = Object.entries(run.parts).filter(([, x]) => x.calls > 0).sort((x, y) => y[1].turnedAway + y[1].failed - x[1].turnedAway - x[1].failed || y[1].busy - x[1].busy)
+  if(lab.stale)return <p role="status">Recalculating the run…</p>
   return <div className="gap big">
     <div className="split">
-      <div className="gap"><Head title={ok ? 'It held' : 'It did not hold'}>{run.requests.toLocaleString('en-US')} requests over {secs(run.seconds)}, each one followed from start to finish{run.each > 1 ? `. Each stands for ${run.each} real ones` : ''}. The same settings always give the same run.</Head>
+      <div className="gap"><Head title={!run.requests ? 'Untested' : ok ? 'It held' : 'It did not hold'}>{run.requests.toLocaleString('en-US')} requests over {secs(run.seconds)}, each one followed from start to finish{run.each > 1 ? `. Each stands for ${run.each} real ones` : ''}. Sample target {slot.requests.toLocaleString('en-US')} · seed {slot.seed}.</Head>
         <ol className="story">{run.story.map((x, i) => <li key={i}>{x}</li>)}</ol>
-        <div className="row"><button type="button" className="quiet" onClick={() => setSlot(id, { seed: slot.seed + 1 })}>Run with other luck</button><button type="button" className="quiet" onClick={() => setLong({ key, n: 6000 })} disabled={long?.key === key}>Run for longer</button></div>
+        <div className="row"><button type="button" className="quiet" onClick={() => setSlot(id, { seed: slot.seed + 1 })}>Run with other luck</button><button type="button" className="quiet" onClick={() => setSlot(id, { requests: slot.requests >= 6000 ? 900 : 6000 })}>{slot.requests >= 6000 ? "Use standard run" : "Run for longer"}</button></div>
       </div>
       <dl className="facts">
         <Fact name="Worked" note={`The goal is ${s.slo.ok}%`}><Status is={run.okRate * 100 >= s.slo.ok - 0.1 ? 'good' : 'severe'}>{(run.okRate * 100).toFixed(2)}%</Status></Fact>

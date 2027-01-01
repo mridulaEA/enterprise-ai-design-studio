@@ -1,3 +1,4 @@
+import { designFile, defaults, type Definition, type Replay } from './replay.ts'
 import { ROLES, type Evidence, type Verdict, grades } from './board.ts'
 import { FACETS, VERDICTS } from './evals.ts'
 import { materials, AUTONOMY } from './governance.ts'
@@ -7,7 +8,7 @@ import { meets } from './simulate.ts'
 import type { Call, Design, Target } from './types.ts'
 
 export const TARGETS: Record<Target, string> = { aws: 'AWS', azure: 'Azure', gcp: 'Google Cloud', hybrid: 'Hybrid', neutral: 'Cloud-neutral' }
-export interface Pack extends Evidence { board: Verdict; declared: ReadonlySet<string>; note?: string }
+export interface Pack extends Evidence { board: Verdict; replay?: Replay; custom?: Definition; declared: ReadonlySet<string>; note?: string }
 const row = (...c: (string | number)[]) => `| ${c.map((x) => String(x).replace(/\|/g, '/')).join(' | ')} |`
 const table = (head: string[], rows: (string | number)[][]) => [row(...head), row(...head.map(() => '---')), ...rows.map((r) => row(...r))].join('\n')
 const cell = (x: string | number) => { const s = String(x); const safe = /^[=+\-@\t\r]/.test(s) && typeof x !== 'number' ? `'${s}` : s; return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe }
@@ -76,6 +77,7 @@ ${table(['Choice', 'Setting'], choices(d))}
 
 These figures come from a model of the system, not from the real one.
 
+- **Traffic profile:** ${run.shape}, seed ${run.seed}, sample target ${run.requested}, ${run.requests} completed.
 - **Load:** ${(run.okRate * 100).toFixed(2)}% worked, and 95 in 100 finished within ${near(run.p95, s.slo.p95)}. ${meets(run, s) ? 'That meets the goal.' : 'That misses the goal.'}
 - **Room to grow:** ${Number.isFinite(a.breaksAt) ? `${first} runs out at about ${fmt(a.breaksAt)} times today’s load.` : 'No limit found.'}
 - **Tests:** ${evals.gate === 'open' ? 'all pass.' : evals.gate === 'blind' ? 'there are none in this design.' : `${evals.failing} of ${evals.results.length} fall short.`}
@@ -224,5 +226,5 @@ export const EXPORTS: Export[] = [
   { id: 'controls', name: 'Safeguards register', what: 'Each safeguard, its state and the framework clause it answers.', for: 'Risk and legal', files: (p) => [{ name: 'safeguards.csv', text: controlsCsv(p), kind: 'csv' }] },
   { id: 'tests', name: 'Test set to fill in', what: 'One line for each thing to prove, with the target and the number of cases you need.', for: 'AI quality team', files: (p) => [{ name: 'test-set.jsonl', text: testSet(p), kind: 'json' }] },
   { id: 'runbook', name: 'Runbook', what: 'One page for the person who gets the call at night.', for: 'On-call team', files: (p) => [{ name: 'runbook.md', text: runbook(p), kind: 'md' }] },
-  { id: 'design', name: 'Design file', what: 'Open it here again later, or send it to a colleague.', for: 'You', files: (p) => [{ name: `${p.a.scenario.id}.json`, text: JSON.stringify({ format: 'rush-hour-design', version: 1, design: p.a.design, declared: [...p.declared] }, null, 2) + '\n', kind: 'json' }] },
+  { id: 'design', name: 'Design file', what: 'Open it here again later, or send it to a colleague.', for: 'You', files: (p) => [{ name: `${p.a.scenario.id}.json`, text: JSON.stringify(designFile(p.replay ?? { ...defaults, design:p.a.design, declared:[...p.declared], shape:p.run.shape, seed:p.run.seed, requests:p.run.requested, evalSeed:p.evals.seed, evalScale:p.evals.scale, terms:{} },p.custom), null, 2) + '\n', kind: 'json' }] },
 ]

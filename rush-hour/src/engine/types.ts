@@ -50,6 +50,8 @@ export interface PartSpec {
 export type Num = number | string
 export interface Call {
   to: string; label: string; n?: Num; p?: Num
+  /** Siblings with this key are alternatives. Draw once using their relative p weights. */
+  choice?: string
   /** Work done while this part is held, such as an application waiting on a model. */
   inside?: Call[]
   /** Repeats the inner calls, for agent loops. */

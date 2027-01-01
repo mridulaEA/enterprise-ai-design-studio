@@ -29,7 +29,7 @@ const server = createServer((req, res) => {
   res.setHeader('Referrer-Policy', 'same-origin')
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
   res.setHeader('Cache-Control', 'no-store')
-  if (url === '/api/design') {
+  if (url === '/api/design' || url === '/api/evaluate') {
     void handleAgent(req, res).catch(() => {
       if (!res.headersSent) res.writeHead(500)
       res.end()

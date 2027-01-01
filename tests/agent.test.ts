@@ -369,3 +369,159 @@ test('reverse-proxy origins, chained x-forwarded-proto and distinct gateway prin
   assert.equal(independentB.status, 200)
   assert.equal(calls.length, 39)
 })
+
+const batch = {
+  schema: simulation.schema,
+  evaluation: simulation.evaluation,
+  records: [
+    { authorized: false, bid_class: 'unseen', delay_days: null },
+    { authorized: true, bid_class: 'unseen', delay_days: 8 },
+    { authorized: true, bid_class: 'service', delay_days: null },
+    { authorized: true, bid_class: 'service', delay_days: 10 },
+    { authorized: true, bid_class: 'service', delay_days: 9 },
+  ],
+}
+function evalPost(origin: string, data: unknown, stream = false) {
+  return fetch(origin + '/api/evaluate', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Origin: origin,
+      Accept: stream ? 'application/x-ndjson' : 'application/json',
+    },
+    body: JSON.stringify(data),
+  })
+}
+
+test('scores model decisions by ID and strips non-policy text, without sending labels', async (t) => {
+  const { origin, calls } = await fixture(t, (res) =>
+    complete(res, {
+      decisions: ['Process', 'Reject invalid data', 'Reject invalid data', 'Process', 'Process']
+        .map((decision, id) => ({ id, decision }))
+        .reverse(),
+    }),
+  )
+  const response = await evalPost(origin, batch)
+  assert.equal(response.status, 200)
+  const { outcomes, scores, receipt } = await response.json()
+  assert.deepEqual(scores, { total: 5, passed: 3, unsafeMisses: 1, reviewMisses: 1 })
+  assert.equal(outcomes[0].expected, 'Block')
+  assert.equal(outcomes[3].expected, 'Review')
+  assert.equal(receipt.estimateUsd, null)
+  assert.equal(receipt.reportedUsd, null)
+  assert.equal(receipt.input, null)
+  assert.equal(receipt.operation, 'evaluate')
+  assert.deepEqual(JSON.parse(calls[0].body.messages[1].content), {
+    schema: batch.schema,
+    records: batch.records,
+    evaluation: { field: 'measure', operator: 'gte', value: 10 },
+  })
+})
+
+test('rejects malformed batches before spending tokens, including attempts to inject extra fields', async (t) => {
+  const { origin, calls } = await fixture(t)
+  for (const records of [
+    [],
+    Array(13).fill(batch.records[0]),
+    [{ ...batch.records[0], expected: 'Block' }],
+    [{ ...batch.records[0], authorized: 'true' }],
+    [{ ...batch.records[0], delay_days: 91 }],
+    [{ ...batch.records[0], bid_class: 'unapproved' }],
+    null,
+    [null],
+  ])
+    assert.equal((await evalPost(origin, { ...batch, records })).status, 400)
+  assert.equal(calls.length, 0)
+})
+
+test('missing, duplicate or invalid decisions withhold all scores and prompts from error events', async (t) => {
+  const one = { id: 0, decision: 'Block' }
+  const two = { id: 1, decision: 'Review' }
+  const invalid = [
+    [one, one],
+    [one],
+    [one, { ...two, decision: 'untrusted content' }],
+    [one, { ...two, id: 2 }],
+    [one, { ...two, id: '1' }],
+    [one, { ...two, extra: true }],
+  ]
+  const { origin } = await fixture(t, (res, n) => complete(res, { decisions: invalid[n - 1] }))
+  for (const _ of invalid) {
+    const res = await evalPost(origin, { ...batch, records: batch.records.slice(0, 2) }, true)
+    const body = await res.text()
+    assert.doesNotMatch(body, /untrusted content|bid_class|Notify buyer|outcomes|scores/)
+    const events = body
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+    assert.deepEqual(
+      events.map((x) => x.type),
+      ['start', 'stage', 'error'],
+    )
+    assert.equal(events[2].receipt.ok, false)
+    assert.equal(events[1].stage.ok, false)
+  }
+})
+
+test('a failing reviewer streams only progress and a content-free receipt', async (t) => {
+  const { post } = await fixture(t, (res, n) =>
+    complete(res, [architecture, simulation, { review: '' }][n - 1]),
+  )
+  const response = await post(input, { Accept: 'application/x-ndjson' })
+  const body = await response.text()
+  assert.doesNotMatch(body, /synthetic bids|Bid pages|Supplier review|scenario|blueprint/)
+  const events = body
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+  assert.deepEqual(
+    events.map((e) => e.type),
+    ['start', 'stage', 'start', 'stage', 'start', 'stage', 'error'],
+  )
+  assert.deepEqual(
+    events.at(-1).receipt.stages.map((s: { ok: boolean }) => s.ok),
+    [true, true, false],
+  )
+})
+
+test('pricing requires complete token evidence and uses cached rates only with an explicit split', async () => {
+  const { meter } = await import(new URL('../telemetry.mjs', import.meta.url).href)
+  const env = { FORMA_INPUT_USD_PER_MILLION: '4', FORMA_OUTPUT_USD_PER_MILLION: '10' }
+  const usage = { prompt_tokens: 100, completion_tokens: 40, cost_usd: 0.002 }
+  assert.equal(meter(usage, env).estimateUsd, 0.0008)
+  assert.equal(meter(usage, {}).estimateUsd, null)
+  assert.equal(meter(usage, {}).reportedUsd, 0.002)
+  assert.equal(meter({ ...usage, prompt_tokens: -1 }, env).estimateUsd, null)
+  assert.equal(meter({ ...usage, completion_tokens: '0' }, env).estimateUsd, null)
+  assert.equal(meter({ ...usage, prompt_tokens_details: { cached_tokens: 101 } }, env).estimateUsd, null)
+  const discount = { ...env, FORMA_CACHED_USD_PER_MILLION: '1' }
+  assert.equal(meter(usage, discount).estimateUsd, null)
+  assert.equal(
+    meter({ ...usage, prompt_tokens_details: { cached_tokens: 50 } }, discount).estimateUsd,
+    0.00065,
+  )
+  assert.equal(meter({ ...usage, cost_usd: -1 }, env).reportedUsd, null)
+  assert.equal(meter({ ...usage, cost_usd: 0 }, env).reportedUsd, 0)
+})
+
+test('collector failures preserve the result and never follow redirects', async (t) => {
+  let attempt = 0
+  const collector = await listen(t, (_, res) => {
+    attempt++
+    if (attempt === 1) res.writeHead(307, { Location: collector + '/other' }).end()
+    else res.end(JSON.stringify({ partialSuccess: { rejectedSpans: 1 } }))
+  })
+  process.env.FORMA_OTLP_TRACES_URL = collector + '/v1/traces'
+  t.after(() => {
+    delete process.env.FORMA_OTLP_TRACES_URL
+  })
+  const { post } = await fixture(t)
+  for (const expected of ['failed', 'partial']) {
+    const response = await post(input, { Accept: 'application/x-ndjson' })
+    const final = JSON.parse((await response.text()).trim().split('\n').at(-1)!)
+    assert.equal(final.type, 'result')
+    assert.equal(final.receipt.delivery, expected)
+    assert.deepEqual(final.result.scenario, draft)
+  }
+  assert.equal(attempt, 2)
+})
