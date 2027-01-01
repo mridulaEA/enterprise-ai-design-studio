@@ -44,24 +44,41 @@ async function listen(server: Server) {
 test('apply a live three-agent plan and retain its graph, data fields and traces after reload', async ({
   page,
 }) => {
-  // Only the model is a fixture. The browser uses the built app and its real same-origin API.
+  // Local model and collector fixtures. The browser uses the built app and its same-origin API.
   const inputs: unknown[] = []
+  const headers: string[] = []
+  const traces: string[] = []
   const replies = [
     { scenario, nodes },
     simulation,
     { review: 'Verify the scanned revision before rollout.' },
   ]
   const model = createServer(async (req, res) => {
+    if (req.url === '/v1/traces' && req.headers.authorization === 'Bearer trace-only') {
+      let data = ''
+      for await (const chunk of req) data += chunk
+      traces.push(data)
+      return res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}')
+    }
     if (req.url !== '/v1/chat/completions' || req.headers.authorization !== 'Bearer loopback-only')
       return res.writeHead(403).end()
     let body = ''
     for await (const chunk of req) body += chunk
     const request = JSON.parse(body)
-    const content = JSON.stringify(replies[inputs.length])
-    inputs.push(JSON.parse(request.messages[1].content))
+    const payload = JSON.parse(request.messages[1].content)
+    const content = JSON.stringify(
+      payload.records
+        ? { decisions: payload.records.map((_: unknown, id: number) => ({ id, decision: 'Process' })) }
+        : replies[inputs.length],
+    )
+    inputs.push(payload)
+    headers.push(String(req.headers.traceparent))
     res.writeHead(200, { 'Content-Type': 'application/json' })
     res.end(
-      JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content } }] }),
+      JSON.stringify({
+        usage: { prompt_tokens: 100, completion_tokens: 20, cost_usd: 0.004 },
+        choices: [{ finish_reason: 'stop', message: { role: 'assistant', content } }],
+      }),
     )
   })
   const modelPort = await listen(model)
@@ -76,6 +93,10 @@ test('apply a live three-agent plan and retain its graph, data fields and traces
       FORMA_AGENT_MODEL: 'loopback-workflow',
       FORMA_AGENT_URL: 'http://127.0.0.1:' + modelPort + '/v1/chat/completions',
       FORMA_AGENT_KEY: 'loopback-only',
+      FORMA_INPUT_USD_PER_MILLION: '10',
+      FORMA_OUTPUT_USD_PER_MILLION: '50',
+      FORMA_OTLP_TRACES_URL: 'http://127.0.0.1:' + modelPort + '/v1/traces',
+      FORMA_OTLP_TOKEN: 'trace-only',
     },
     stdio: 'ignore',
   })
@@ -105,6 +126,30 @@ test('apply a live three-agent plan and retain its graph, data fields and traces
     )
     await send.click()
     expect((await result).status()).toBe(200)
+    await expect(dialog).toContainText('Collector accepted')
+    await expect(dialog).toContainText('$0.006')
+    await expect(dialog).toContainText('$0.012')
+    const spans = JSON.parse(traces[0]).resourceSpans[0].scopeSpans[0].spans
+    expect(spans).toHaveLength(4)
+    const traceId = spans[0].traceId
+    expect(traceId).toMatch(/^[0-9a-f]{32}$/)
+    for (const [i, span] of spans.slice(1).entries()) {
+      expect(span.parentSpanId).toBe(spans[0].spanId)
+      expect(headers[i]).toBe('00-' + traceId + '-' + span.spanId + '-01')
+    }
+    await dialog.getByLabel('Billing JSON file').setInputFiles({
+      name: 'billing.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          version: 1,
+          currency: 'USD',
+          lines: [{ lineId: 'local', traceId, amountUsd: 0.007 }],
+        }),
+      ),
+    })
+    await expect(dialog).toContainText('$0.007')
+    await expect(dialog).toContainText('$0.001')
     expect(inputs).toHaveLength(3)
     expect(inputs[0]).toMatchObject({ context: { title: 'Enterprise knowledge assistant' } })
     expect(inputs[1]).toEqual({ constraints: inputs[0], scenario, nodes })
@@ -148,6 +193,27 @@ test('apply a live three-agent plan and retain its graph, data fields and traces
     expect(Object.keys(normal.spans).sort()).toEqual(expected)
     expect(rows.every((row) => Object.hasOwn(row.input, 'scan_depth'))).toBe(true)
     expect(inputs).toHaveLength(3)
+    await page.goto(origin + '/#/lab/knowledge/evals')
+    await page.getByRole('button', { name: 'Run live evaluation' }).click()
+    const panel = page.locator('.live-eval')
+    await expect(panel).toContainText('of 12 match')
+    await expect(panel).toContainText(/[1-9][0-9]* missed blocks/)
+    await expect(panel).toContainText('Collector accepted')
+    await panel.getByText('Compare model decisions').click()
+    await expect(panel.locator('details tbody tr')).toHaveCount(12)
+    expect(inputs).toHaveLength(4)
+    expect(JSON.stringify(inputs[3])).not.toMatch(/expected|Review scan|example|REQ-|decision/)
+    expect(traces).toHaveLength(2)
+    expect(traces.join('')).not.toMatch(
+      /scan_depth|loopback-only|trace-only|Synthetic policy|Enterprise knowledge|review the|Verify the scanned/i,
+    )
+    await page.goto(origin + '/#/lab/knowledge/cost')
+    await expect(panel).toContainText('Collector accepted')
+    await page.goto(origin + '/#/lab/knowledge/observe')
+    await expect(panel).toContainText('Collector accepted')
+    await page.goto(origin + '/#/lab/supply/evals')
+    await expect(page.getByRole('button', { name: 'Run live evaluation' })).toBeVisible()
+    await expect(page.locator('.live-receipt')).toHaveCount(0)
   } finally {
     model.close()
     model.closeAllConnections()

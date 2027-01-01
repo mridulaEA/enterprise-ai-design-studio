@@ -24,6 +24,8 @@ import { fmt, time, usd, download, providers, failures, details } from './design
 import { Choice, Input, ModelPicker, Toggle, type Settings } from './Controls'
 import { experiment, initialLab, type LabInput } from './experiments'
 import { FinOps } from './FinOps'
+import { LiveEvaluation } from './LiveRun'
+import { evaluationBatch } from './live'
 import './lab.css'
 
 const labs = [
@@ -212,6 +214,7 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
   const parts = details(s, c)
   const graph = stats.architecture,
     partKeys = graph.keys
+  const batch = import.meta.env.MODE === 'pages' ? null : evaluationBatch(rows, graph)
   const failed = rows.filter((r) => !r.passed)
   const options = scenarios.filter((x) => group === 'All industries' || x.industry === group)
   const chooseCase = (item: Scenario) => {
@@ -495,6 +498,9 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
           {storageError && <p role="alert">Could not save this experiment locally.</p>}
         </aside>
         <section className="lab-results">
+          {batch && (
+            <LiveEvaluation key={JSON.stringify([s.id, a, c, batch.body])} batch={batch} mode={mode} />
+          )}
           {mode !== 'cost' && (
             <div className="lab-kpis">
               {metriccards.map(([label, num, sub]) => (
@@ -763,8 +769,9 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
             )}
           </div>
           <p className="muted lab-disclaimer">
-            Synthetic estimates for design workshops. No live services, production traces or client records
-            are used.
+            The simulator uses synthetic records and planning estimates.{' '}
+            {import.meta.env.MODE !== 'pages' &&
+              'Live model results appear separately when you request them.'}
           </p>
         </section>
       </div>

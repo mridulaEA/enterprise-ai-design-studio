@@ -56,6 +56,28 @@ export function readGraph(raw) {
 export function readBlueprint(raw) {
   const plan = object(raw, 'nodes schema evaluation finops monitoring')
   const nodes = readGraph(plan.nodes)
+  const policy = readPolicy(plan)
+  const f = object(plan.finops, 'node driver units')
+  const m = object(plan.monitoring, 'node signal thresholdMs')
+  check(
+    specialists.includes(f.node) && nodes.some((n) => n.id === f.node) && number(f.units, 0.01, 1000),
+    'cost driver',
+  )
+  check(
+    nodes.some((n) => n.id === m.node) &&
+      Number.isInteger(m.thresholdMs) &&
+      number(m.thresholdMs, 1, 86400000),
+    'monitoring threshold',
+  )
+  return {
+    nodes,
+    ...policy,
+    finops: { node: f.node, driver: text(f.driver), units: f.units },
+    monitoring: { node: m.node, signal: text(m.signal), thresholdMs: m.thresholdMs },
+  }
+}
+
+export function readPolicy(plan) {
   const { category, choices, measure, min, max } = object(plan.schema, 'category choices measure min max')
   for (const key of [category, measure])
     check(
@@ -81,23 +103,8 @@ export function readBlueprint(raw) {
       : field === 'category' && operator === 'equals' && values.includes(value),
     'review condition',
   )
-  const f = object(plan.finops, 'node driver units')
-  const m = object(plan.monitoring, 'node signal thresholdMs')
-  check(
-    specialists.includes(f.node) && nodes.some((n) => n.id === f.node) && number(f.units, 0.01, 1000),
-    'cost driver',
-  )
-  check(
-    nodes.some((n) => n.id === m.node) &&
-      Number.isInteger(m.thresholdMs) &&
-      number(m.thresholdMs, 1, 86400000),
-    'monitoring threshold',
-  )
   return {
-    nodes,
     schema: { category, choices: values, measure, min, max },
     evaluation: { name: text(name), field, operator, value, action: text(action) },
-    finops: { node: f.node, driver: text(f.driver), units: f.units },
-    monitoring: { node: m.node, signal: text(m.signal), thresholdMs: m.thresholdMs },
   }
 }

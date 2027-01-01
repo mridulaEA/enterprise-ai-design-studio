@@ -15,3 +15,4 @@ export type Blueprint = {
 export const specialists: readonly string[]
 export function readBlueprint(raw: unknown): Blueprint
 export function readGraph(raw: unknown): PlanNode[]
+export function readPolicy(raw: unknown): Pick<Blueprint, 'schema' | 'evaluation'>

@@ -1,0 +1,52 @@
+.live-eval,
+.live-receipt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 18px;
+  margin: 0 0 16px;
+}
+.live-receipt {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-top: 14px;
+  padding: 14px;
+  font-size: 13px;
+}
+.live-receipt .table-clip,
+.live-eval .table-clip {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.live-receipt table,
+.live-eval table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 12px;
+}
+.live-receipt th,
+.live-receipt td,
+.live-eval td,
+.live-eval th {
+  text-align: left;
+  padding: 9px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.live-receipt p {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.live-eval summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+}
+.live-eval .run-heading,
+.live-receipt .run-heading {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.live-eval .run-heading h2 {
+  font-size: 17px;
+  margin: 0;
+}
