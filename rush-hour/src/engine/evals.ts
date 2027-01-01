@@ -1,5 +1,5 @@
 import { Random } from './stats.ts'
-import { defaultKnobs, type Assessment } from './model.ts'
+import { defaultKnobs, resolve, type Assessment, type Part } from './model.ts'
 import { evalPlan } from '../library/evalplan.ts'
 import type { Design, EvalGoal, Pattern, Scenario, Tier } from './types.ts'
 
@@ -27,21 +27,44 @@ export interface Move { why: string; points: number }
 export interface Quality { goal: EvalGoal; facet: Facet; expected: number; moves: Move[] }
 const LEVEL: Record<Tier, number> = { small: 0, medium: 1, large: 2 }
 
+/** Blend the estimated miss multipliers by actual calls, including routed work.
+ * Multiple passes through the same role still count as one answer. */
+function modelEffects(parts: Map<string, Part>, base: Tier) {
+  let main = 0, helper = 0, mainDelta = 0, helperDelta = 0, own = 0
+  for (const part of parts.values()) {
+    for (const { product, share } of part.destinations ?? []) {
+      const level = LEVEL[product.model!.tier]
+      const calls = part.perRequest * share
+      if (part.spec.model === 'helper' || part.spec.model === 'judge') {
+        helper += calls
+        helperDelta += (0.86 ** level - 1) * calls
+      } else {
+        const up = level - LEVEL[base]
+        main += calls
+        mainDelta += ((up >= 0 ? 0.68 ** up : 1.55 ** -up) - 1) * calls
+        if (product.model!.selfHosted) own += calls
+      }
+    }
+  }
+  return {
+    primary: 1 + mainDelta / Math.max(1, main),
+    secondary: 1 + helperDelta / Math.max(1, helper),
+    hosted: own / Math.max(1, main),
+  }
+}
+
 /** Where each score should land with this design, and what moved it. */
 export function quality(s: Scenario, p: Pattern, design: Design, a?: Assessment): Quality[] {
   const k = design.knobs, base = defaultKnobs(s, p)
   const gone = (...kinds: string[]) => Object.entries(p.parts).some(([id, part]) => kinds.includes(part.kind) && design.removed.includes(id))
   const steps = s.load.steps ?? p.defaults.steps ?? 1, tout = s.load.tout ?? p.defaults.tout ?? 350
-  const own = a ? [...a.parts.values()].some((x) => x.spec.model === 'main' && x.product.model?.selfHosted) : false
+  const effects = modelEffects((a ?? resolve(s, p, design)).parts, base.tier)
   return evalPlan(s).map((goal) => {
     const facet = facetOf(goal)
     const thinks = facet !== 'permission' && !(goal.by === 'code' && goal.now >= 99.9)
     const m: [string, number][] = []
-    const up = LEVEL[k.tier] - LEVEL[base.tier]
-    if (thinks && up > 0) m.push(['A stronger model', 0.68 ** up])
-    if (thinks && up < 0) m.push(['A smaller model', 1.55 ** -up])
-    if (thinks && LEVEL[k.helperTier] > 0 && Object.values(p.parts).some((x) => x.model === 'helper' || x.model === 'judge')) m.push(['A stronger second model', 0.86 ** LEVEL[k.helperTier]])
-    if (thinks && k.smallShare > 0 && LEVEL[k.tier] > 0) m.push(['Easy work sent to a small model', 1 + 0.4 * k.smallShare])
+    if (thinks && effects.primary !== 1) m.push(['Estimated effect of the selected models and traffic split', effects.primary])
+    if (thinks && effects.secondary !== 1) m.push(['Estimated effect of the helper or judge', effects.secondary])
     if (thinks && k.trim > 0.25) m.push(['Prompts cut too far', 1 + (k.trim - 0.25) * 2.2])
     if (thinks && k.outputCap > 0 && k.outputCap < tout) m.push(['Answers cut short', 1 + (1 - k.outputCap / tout) * 1.2])
     if (facet === 'sources' && k.cacheHit > 0) m.push(['Saved answers that have gone stale', 1 + 0.35 * k.cacheHit])
@@ -53,7 +76,7 @@ export function quality(s: Scenario, p: Pattern, design: Design, a?: Assessment)
     if (facet === 'permission' && gone('identity')) m.push(['Nobody is signed in', 14])
     if ((facet === 'permission' || facet === 'action') && gone('policy')) m.push(['No policy check', 6])
     if (facet === 'reading' && gone('ocr', 'stt')) m.push(['No reader for scans or speech', 5])
-    if (thinks && own && s.pattern !== 'private') m.push(['An open model you run yourself', 1.15])
+    if (thinks && effects.hosted && s.pattern !== 'private') m.push(['An open model you run yourself', 1 + 0.15 * effects.hosted])
     if (k.tuning > 0) m.push([`${k.tuning} round${k.tuning > 1 ? 's' : ''} of fixing what failed`, 0.75 ** k.tuning])
     let miss = 100 - goal.now
     const hurt = m.some(([, f]) => f > 4)

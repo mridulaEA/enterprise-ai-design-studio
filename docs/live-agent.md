@@ -89,3 +89,39 @@ The adapter writes no prompt or response logs. A failed or canceled request may 
 ## Verification
 
 `npm test` runs the [loopback HTTP tests](../tests/agent.test.ts) with synthetic credentials. They check disabled configuration, role separation, optional context, graph integrity, evaluation domains, cost and monitoring references, error handling, deadlines and capacity limits. Before enabling the pilot, verify sign-in and access revocation, run one approved synthetic brief through the intended gateway, review all three calls in billing metadata and confirm that no payloads appear in logs.
+
+## Test the routing policy with a live model
+
+On a configured hosted build, open **AI evals**, review the current rule and choose **Run live evaluation**. The browser submits up to 12 synthetic records in one additional billable call. It prioritizes distinct outcomes, authorized missing fields, unseen categories, blocked inputs and rule boundaries when present in the current seed. Change the seed or fault mix to broaden coverage. This targeted sample is unsuitable for estimating production accuracy.
+
+The same-origin `POST /api/evaluate` endpoint accepts exactly the blueprint's `schema`, `evaluation` and an array called `records`. Each item has only an authorization boolean named `authorized`, the categorical field and the integer measurement. The value `unseen` simulates drift. A null measurement indicates missing data. The adapter validates these domains, removes descriptive policy text and asks the model to return one decision per zero-based index. The model receives no expected labels. The scorer applies these rules in order.
+
+1. Block an unauthorized request even when its data is also invalid.
+2. Reject an unseen category or a missing measurement.
+3. Review an exact category match or a measurement meeting the inclusive threshold.
+4. Process other records.
+
+A missing, duplicate, unknown or malformed decision invalidates the entire response. A valid response can still have a poor score. The browser verifies the reference decisions against the simulator. Counts of missed blocks and missed reviews include their denominators. A class with no examples is untested. The live test measures adherence to the routing rule. Domain truth, answer quality, retrieval faithfulness and business outcomes require independently labeled examples.
+
+The last evaluation receipt stays visible in **FinOps** and **Observability** for the same experiment. Export it before changing the experiment, leaving the lab or reloading. The design dialog has a separate receipt for the three design calls. These receipts contain measured calls. The proposed system's monthly spend, capacity, component spans and P95 remain synthetic projections.
+
+## Stream progress and collect evidence
+
+Both POST endpoints honor `Accept: application/x-ndjson`. The server emits one JSON object per line. A `start` identifies the stage and trace. A `stage` reports elapsed time and available usage after validation. Only a final `result` contains usable output. A terminal `error` includes a safe failure message and receipt. Treat a disconnected stream or a missing terminal event as incomplete. The HTTP status can already be 200 when a stage fails. Preserve chunked responses at the authenticated proxy and disable buffering. Canceling a request aborts unfinished provider calls, though incurred charges may remain. Standard JSON design responses retain the original contract.
+
+| Optional server setting | Meaning |
+| --- | --- |
+| `FORMA_INPUT_USD_PER_MILLION` and `FORMA_OUTPUT_USD_PER_MILLION` | Decimal USD rates for the configured model. Input and output counts come from gateway `usage.prompt_tokens` and `usage.completion_tokens`. |
+| `FORMA_CACHED_USD_PER_MILLION` | A separate input rate applied only to `usage.prompt_tokens_details.cached_tokens`. If set, missing cache counts invalidate the estimate. Otherwise all input uses the base rate. |
+| `FORMA_OTLP_TRACES_URL` | Exact OTLP/HTTP JSON trace receiver, typically ending in `/v1/traces`. Requires HTTPS except on loopback. No query, user information, fragments or redirects. |
+| `FORMA_OTLP_TOKEN` | Optional bearer credential for the collector. Store separately from the model key. |
+
+Unknown token counts or prices leave the corresponding totals unknown. A gateway may supply numeric `usage.cost_usd` as a separate per-request amount. A recognized zero is displayed as zero. Neither number confirms a final invoice. Use [billing reconciliation](billing-reconciliation.md) with a trace-linked export. Check the actual model version, region, unit, price effective date, credits, ancillary tools and taxes before adopting any rate.
+
+The adapter sends a W3C `traceparent` to the model gateway and exports one root span per run and one client span per attempted stage. Export includes timing, status, available usage and cost, and aggregate evaluation counters. It excludes model names, tenant data, input fields, decisions, responses, tokens used for authentication and errors. Export can add up to two seconds after execution. A collector rejection, partial response or timeout leaves results intact and is shown on the receipt. There is no retry queue. Collector acceptance cannot establish retention or indexing. Configure the gateway independently to suppress payload capture and check access and retention with the telemetry owner.
+
+## Verify an approved deployment
+
+Run `npm run verify:live -- --send-synthetic` in a controlled shell with runtime settings injected. This opt-in smoke check calls the server adapter through a loopback listener. It can incur **four model calls**. It prints run metadata and aggregate scores and exits unsuccessfully for invalid responses, routing misses or failed or partial trace delivery. Check each receipt in the collector and billing export. Verify the external sign-in, per-user limits, route access, cancellation and streaming independently through the actual gateway.
+
+The automated [browser test](../tests/live-workflow.spec.ts) uses local stand-ins for the model and trace receiver. It exercises the built UI, Node adapter, scoring, rate card, import and trace correlation without external charges.

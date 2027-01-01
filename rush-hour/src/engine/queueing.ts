@@ -2,11 +2,20 @@
 export function chanceOfWaiting(slots: number, load: number): number {
   if (load <= 0) return 0
   if (load >= slots) return 1
-  let inverse = 1
-  for (let i = 1; i <= slots; i++) inverse = 1 + (inverse * i) / load
-  const blocked = 1 / inverse
-  const busy = load / slots
-  return blocked / (1 - busy * (1 - blocked))
+  // Expand the inverse Erlang B recurrence backwards from the busiest state.
+  // Stop once Erlang C rounds below machine precision, or the remaining
+  // decreasing terms cannot change the sum. This also handles huge fleets.
+  const spare = (slots - load) / slots
+  const count = Math.floor(slots)
+  let term = 1, sum = 0
+  for (let offset = 0; offset < count; offset++) {
+    const ratio = (count - offset) / load
+    term *= ratio
+    sum += term
+    if (spare * sum > 1 / Number.EPSILON) return 0
+    if (ratio < 1 && term <= sum * Number.EPSILON * (1 - ratio)) break
+  }
+  return 1 / (1 + spare * sum)
 }
 /** Average and slow-end waiting time, in the unit of `service`. Endless when the load is more than the slots can carry. */
 export function waiting(slots: number, load: number, service: number): { chance: number; mean: number; p95: number } {

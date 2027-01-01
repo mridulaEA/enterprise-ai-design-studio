@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { drawingFrom, LINE_OF, patternFrom, problems, type Drawing, type Node } from '../../engine/canvas.ts'
+import { drawingFrom, LINE_OF, problems, type Drawing, type Node } from '../../engine/canvas.ts'
 import { readCode } from '../../engine/codeimport.ts'
+import { definition } from '../../engine/replay.ts'
 import { describe } from '../../engine/describe.ts'
 import { TARGETS } from '../../engine/exports.ts'
 import { assess, fmt, newDesign, tokensPerCall, usd } from '../../engine/model.ts'
-import type { Kind, Line, Pattern, Scenario } from '../../engine/types.ts'
+import type { Kind, Line, Scenario } from '../../engine/types.ts'
 import { kindWords } from '../../library/kinds.ts'
 import { patternById, patterns } from '../../library/patterns.ts'
 import { scenarios } from '../../library/scenarios.ts'
@@ -22,9 +23,15 @@ export function Studio({ tab }: { tab: string }) {
     {Object.keys(mine).length > 0 && <section className="band tint"><div className="gap"><h2>Systems you have made</h2><ul className="near">{Object.entries(mine).map(([id, m]) => <li key={id}><a href={href('lab', id)}><b>{m.scenario.title}</b><small>{m.pattern.name}</small></a><button type="button" className="plain" aria-label={`Delete ${m.scenario.title}`} onClick={() => store.set((s) => { const { [id]: _, ...mine } = s.mine, { [id]: __, ...slots } = s.slots; return { mine, slots } })}>Delete</button></li>)}</ul></div></section>}</>
 }
 /** Saves a system someone made and opens it in the lab. */
-function keep(scenario: Scenario, pattern: Pattern, drawing?: Drawing, gone: string[] = []) {
+function keep(scenario: Scenario, drawing?: Drawing, gone: string[] = []) {
   const id = `mine-${Date.now().toString(36)}`, s = { ...scenario, id }
-  store.set((x) => ({ mine: { ...x.mine, [id]: { scenario: s, pattern: pattern.id === 'mine' ? { ...pattern, id } : pattern, ...(drawing ? { drawing } : {}) } } }))
+  try {
+    const custom=definition({scenario:s, drawing})
+    store.set((x) => ({ mine: { ...x.mine, [id]: custom } }))
+  } catch {
+    window.alert('Check the drawing, request volume, timing and text. This system exceeds the supported limits.')
+    return
+  }
   if (gone.length) setSlot(id, { design: { ...slotOf(id).design, removed: gone } })
   go('lab', id)
 }
@@ -37,7 +44,7 @@ function Describe() {
   const [pick, setPick] = useState<string | null>(null), [title, setTitle] = useState<string | null>(null), [day, setDay] = useState<number | null>(null), [fast, setFast] = useState<number | null>(null)
   const [ask, setAsk] = useState<{ json: (p: string, o?: object) => Promise<unknown> } | null>(null), [busy, setBusy] = useState(''), [written, setWritten] = useState<Written | null>(null)
   useEffect(() => { let live = true; host()?.use?.('sample').then((f) => { const s = f as { json?: unknown } | null; if (live && s && typeof s.json === 'function') setAsk({ json: (s.json as (p: string, o?: object) => Promise<unknown>).bind(s) }) }).catch(() => undefined); return () => { live = false } }, [])
-  const kind = pick ?? r.scenario.pattern, p = patternById.get(kind)!, s: Scenario = { ...r.scenario, pattern: kind, ...(written ? pickText(written) : {}), title: title ?? written?.title?.slice(0, 60) ?? r.scenario.title, load: { ...r.scenario.load, ...(day ? { perDay: day } : {}) }, slo: { ...r.scenario.slo, ...(fast ? { p95: fast } : {}) } }
+  const kind = pick ?? r.scenario.pattern, s: Scenario = { ...r.scenario, pattern: kind, ...(written ? pickText(written) : {}), title: title ?? (typeof written?.title==='string'?written.title.slice(0,60):undefined) ?? r.scenario.title, load: { ...r.scenario.load, ...(day ? { perDay: day } : {}) }, slo: { ...r.scenario.slo, ...(fast ? { p95: fast } : {}) } }
   const change = (v: string) => { setText(v); setPick(null); setTitle(null); setDay(null); setFast(null); setWritten(null) }
   const write = async () => {
     setBusy('Claude is reading your description…')
@@ -54,7 +61,7 @@ function Describe() {
     <div className="knobs"><fieldset><legend>Adjust it</legend><div className="pick"><label htmlFor="sys-name">Name</label><input id="sys-name" className="text" value={s.title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></div><Number_ label="Requests a day" value={s.load.perDay ?? 10000} min={1} max={1e9} onChange={setDay} /><Number_ label="Seconds, for 95 in 100" value={s.slo.p95} min={0.05} max={36000} step={0.1} onChange={setFast} /></fieldset>
       {ask && <fieldset><legend>Let Claude fill in the words</legend><p className="soft">It reads your description, using your own account, and suggests the worst case, the tests and the questions to ask. The studio still works out every number itself.</p><button type="button" className="quiet" disabled={busy.endsWith('…')} onClick={write}>{busy.endsWith('…') ? 'Reading…' : 'Ask Claude'}</button>{busy && !busy.endsWith('…') && <p>{busy}</p>}
         {written && <div className="gap tight"><p><b>Worst case:</b> {String(written.worst ?? '').slice(0, 300)}</p>{Array.isArray(written.questions) && <><b>Ask the owner:</b><ul className="bullets">{written.questions.slice(0, 4).map((q, i) => <li key={i}>{String(q).slice(0, 220)}</li>)}</ul></>}</div>}</fieldset>}</div>
-    <div className="row"><button type="button" className="main" onClick={() => { if (r.target || r.area) store.set({ ...(r.target ? { target: r.target } : {}), ...(r.area ? { area: r.area } : {}) }); keep(s, p) }}>Make it, on {TARGETS[r.target ?? target]}</button>{done && <span className="soft">Ready when you are.</span>}</div>
+    <div className="row"><button type="button" className="main" onClick={() => { if (r.target || r.area) store.set({ ...(r.target ? { target: r.target } : {}), ...(r.area ? { area: r.area } : {}) }); keep(s) }}>Make it, on {TARGETS[r.target ?? target]}</button>{done && <span className="soft">Ready when you are.</span>}</div>
   </div>
 }
 /** Words from a live model are only ever used as text, and only when they have the right shape. */
@@ -76,7 +83,7 @@ function Code() {
     <div className="row"><label className="button file">Choose a file<input type="file" accept=".py,.ts,.tsx,.js,.mjs,.ipynb,.tf,.java,.go,.cs,.txt,.md,.yaml,.yml,.toml" onChange={(e) => load(e.target.files?.[0])} /></label><span className="soft">{said || `${name}. ${r.language}, ${fmt(r.lines)} lines${r.cells ? ` in ${r.cells} cells` : ''}. It is read here and never run.`}</span></div></div>
     <div className="gap"><h2>{r.smells.filter((x) => x.severity === 'high').length ? 'Fix these first' : 'Things to look at'}</h2>{r.error && <p>{r.error}</p>}{r.smells.length ? <ul className="findings">{r.smells.map((x, i) => <li key={i}><Status is={x.severity === 'high' ? 'severe' : x.severity === 'medium' ? 'busy' : 'good'}>{x.line ? `Line ${x.line}` : 'Whole file'}</Status><div><h4>{x.title}</h4><p>{x.why} {x.fix}</p>{x.text && <code>{x.text}</code>}</div></li>)}</ul> : <p>Nothing stands out. That only means these simple checks found nothing.</p>}</div></div>
     <div className="pair"><div className="gap"><h2>Parts it uses</h2>{r.pieces.length ? <Table label="Parts found" head={['Part', 'Line', 'Seen in']} rows={r.pieces.map((x) => [x.name, x.line, <code key="c">{x.text}</code>])} /> : <p>No part of an AI system was recognised.</p>}</div><div className="gap"><h2>Parts it does not have</h2><ul className="plainlist">{r.missing.map((m) => <li key={m.name}><b>{m.name}</b><small>{m.why}</small></li>)}</ul></div></div>
-    <div className="row"><button type="button" className="main" disabled={!r.pieces.length} onClick={() => { const d = describe(''); keep({ ...d.scenario, title: name.replace(/\.[a-z]+$/i, '').slice(0, 50), line: `Read from ${name}. It looks like this kind of system: ${p.short.toLowerCase()}.`, pattern: p.id, autonomy: ['agent', 'crew', 'code', 'voice'].includes(p.id) ? 3 : 0, systems: ['agent', 'crew', 'docs', 'voice', 'code'].includes(p.id) ? ['Your main system'] : [] }, p, undefined, gone) }}>See it as a system, on {TARGETS[target]}</button><span className="soft">{gone.length ? `It opens with ${gone.length} parts missing, just as your code has them missing.` : ''}</span></div></div>
+    <div className="row"><button type="button" className="main" disabled={!r.pieces.length} onClick={() => { const d = describe(''); keep({ ...d.scenario, title: name.replace(/\.[a-z]+$/i, '').slice(0, 50), line: `Read from ${name}. It looks like this kind of system: ${p.short.toLowerCase()}.`, pattern: p.id, autonomy: ['agent', 'crew', 'code', 'voice'].includes(p.id) ? 3 : 0, systems: ['agent', 'crew', 'docs', 'voice', 'code'].includes(p.id) ? ['Your main system'] : [] }, undefined, gone) }}>See it as a system, on {TARGETS[target]}</button><span className="soft">{gone.length ? `It opens with ${gone.length} parts missing, just as your code has them missing.` : ''}</span></div></div>
 }
 
 /* ------------------------------- By hand --------------------------------- */
@@ -92,7 +99,8 @@ function Draw() {
   const link = (from: string, to: string) => { if (from !== to && !d.edges.some((e) => e.from === from && e.to === to)) put((x) => ({ ...x, edges: [...x.edges, { from, to, label: 'calls', n: 1, p: 1, later: false, effect: false }] })) }
   const add = (kind: Kind) => { const from = node ?? d.nodes[0], line = LINE_OF[kind], id = `n${Date.now().toString(36)}`; let x = from ? from.at[0] + 1.4 : 1, y = from ? from.at[1] + ({ request: 0, knowledge: 2, action: 2, background: 3, control: -2 } as Record<Line, number>)[line] : 2; y = Math.min(7, Math.max(0, y)); while (d.nodes.some((n) => Math.abs(n.at[0] - x) < 0.9 && Math.abs(n.at[1] - y) < 0.7)) x += 1.2; put((q) => ({ ...q, nodes: [...q.nodes, { id, kind, name: kindWords[kind].name, at: [x, y], line }], edges: from && kind !== 'channel' ? [...q.edges, { from: from.id, to: id, label: 'calls', n: 1, p: 1, later: ['trace', 'evals', 'monitor', 'approval', 'trainer'].includes(kind), effect: false }] : q.edges })); setPick(id) }
   const move = (id: string, dx: number, dy: number) => put((x) => ({ ...x, nodes: x.nodes.map((n) => (n.id === id ? { ...n, at: [Math.min(9, Math.max(0, +(n.at[0] + dx).toFixed(1))), Math.min(7, Math.max(0, +(n.at[1] + dy).toFixed(1)))] } : n)) }))
-  const make = () => { const s = describe('').scenario; keep({ ...s, title: title.trim() || 'My design', line: 'A design you drew by hand.', pattern: 'mine', load: { perDay: day, steps: d.steps }, slo: { p95: goal, ok: 99 }, systems: d.nodes.filter((n) => n.kind === 'external').map((n) => n.name), autonomy: d.nodes.some((n) => n.kind === 'tools' || n.kind === 'external') ? 2 : 0 }, patternFrom(d, kindWords, title), d) }
+  const make = () => {
+    const s = describe('').scenario; keep({ ...s, title: title.trim() || 'My design', line: 'A design you drew by hand.', pattern: 'mine', load: { perDay: day, steps: d.steps }, slo: { p95: goal, ok: 99 }, systems: d.nodes.filter((n) => n.kind === 'external').map((n) => n.name), autonomy: d.nodes.some((n) => n.kind === 'tools' || n.kind === 'external') ? 2 : 0 }, d) }
   return <div className="gap big"><div className="row between"><Pick label="Start from" value="" options={[['', 'This drawing'], ...patterns.map((p) => [p.id, p.name] as [string, string])]} onChange={(v) => { const p = patternById.get(v); if (p) { put(() => drawingFrom(p, p.defaults.steps ?? 1)); setPick(null); setTitle(`My ${p.name.toLowerCase()}`) } }} /><Pick label="Add a part" value={'' as Kind} options={[['' as Kind, 'Choose one…'], ...(Object.entries(kindWords) as [Kind, { name: string }][]).map(([k, w]) => [k, w.name] as [Kind, string])]} onChange={(k) => k && add(k)} /><div className="row tight"><button type="button" className="quiet" aria-pressed={join} disabled={!node} onClick={() => setJoin(!join)}>{join ? 'Now choose where it goes' : 'Draw an arrow from here'}</button><button type="button" className="quiet" disabled={!past.length} onClick={() => { setD(past[past.length - 1]!); setPast(past.slice(0, -1)) }}>Undo</button></div></div>
     <div className="draw"><div className="scroll"><svg ref={svg} className="map canvas" viewBox={`0 0 ${W} ${H}`} role="group" aria-label="Your drawing" onPointerMove={(e) => { const g = drag.current; if (!g) return; const [x, y] = at(e), c = Math.round(((x - 60 - g.dx) / X) * 5) / 5, r = Math.round(((y - 50 - g.dy) / Y) * 5) / 5; if (!g.moved) { g.moved = true; setPast((l) => [...l, d].slice(-40)) } setD((q) => ({ ...q, nodes: q.nodes.map((n) => (n.id === g.id ? { ...n, at: [Math.min(9, Math.max(0, c)), Math.min(7, Math.max(0, r))] } : n)) })) }} onPointerUp={() => { drag.current = null }} onPointerLeave={() => { drag.current = null }}>
       <defs><marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke" /></marker></defs>

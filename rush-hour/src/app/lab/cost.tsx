@@ -11,7 +11,7 @@ import type { Lab } from './use.ts'
 interface Found { taken: Saving[]; left: Saving[]; design: Design; before: Judged; after: Judged }
 export function CostTab({ lab }: { lab: Lab }) {
   const { a, s, p, design, slot, change } = lab
-  const save = useSearch<{ done: number; of: number }, Found>()
+  const save = useSearch<{ done: number; of: number }, Found>(lab.runKey)
   const [growth, setGrowth] = useState(0.06), [open, setOpen] = useState<string | null>(null), [shock, setShock] = useState(false)
   const parts = [...a.byPart].filter(([, v]) => v > 0.005).sort((x, y) => y[1] - x[1]), name = (i: string) => a.parts.get(i)?.name ?? i
   const tech = parts.filter(([i]) => a.parts.get(i)!.kind !== 'approval')
@@ -31,7 +31,7 @@ export function CostTab({ lab }: { lab: Lab }) {
         {shown && a.parts.get(shown)?.kind === 'identity' && lines.some((b) => b.usd > 100) && <p className="note">If people already sign in to your website or app, use that sign-in here. Choose it on the map, and this line goes away.</p>}</div>
     </div>
     <div className="gap"><Head title="Find savings that hurt nothing">Takes the largest saving first. Each one must keep the goal, every passing test and every safeguard, or it is turned down.</Head>
-      {save.busy ? <Progress done={save.done} of={save.of} text={`Testing saving ${save.done} of ${save.of}`} /> : <div className="row"><button type="button" className="main" onClick={() => save.start(findSavings(s, p, design, { shape: slot.shape, seed: slot.seed }))}>Look for savings</button></div>}
+      {save.busy ? <Progress done={save.done} of={save.of} text={`Testing saving ${save.done} of ${save.of}`} /> : <div className="row"><button type="button" className="main" onClick={() => save.start(findSavings(s, p, design, { shape: slot.shape, seed: slot.seed, requests: slot.requests }))}>Look for savings</button></div>}
       {save.result && !save.busy && <><p className="lead">{save.result.taken.length ? <>From {usd(save.result.before.cost)} down to <strong>{usd(save.result.after.cost)}</strong> a month. Speed: {secs(save.result.after.run.p95)}.</> : 'Nothing can be saved here without losing something. Raise the test scores first, and savings become possible.'}</p>
         <div className="pair"><div><h3>Safe to take</h3><ul className="savings">{save.result.taken.map((x) => <li key={x.fix.id}><div className="row between"><b>{x.fix.title}</b><b>{usd(-x.costChange)}</b></div><small>{x.fix.price}</small></li>)}{!save.result.taken.length && <li>None</li>}</ul>{save.result.taken.length > 0 && <button type="button" className="main" onClick={() => { const d = save.result!.design; change(() => d); save.clear() }}>Take these savings</button>}</div>
           <div><h3>Turned down</h3><ul className="savings">{save.result.left.map((x) => <li key={x.fix.id}><div className="row between"><b>{x.fix.title}</b><b className="soft">{usd(Math.max(0, -x.costChange))}</b></div><small>{x.reason}</small></li>)}{!save.result.left.length && <li>None</li>}</ul></div></div></>}

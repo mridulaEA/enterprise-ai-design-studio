@@ -29,7 +29,7 @@ export function terms(s: Scenario, p: Pattern, d: Design): Terms {
   }
 }
 /** When the people who save the time are also the ones who review, their reading comes off the saving. */
-export const sameHands = (a: Assessment) => a.scenario.audience === 'staff' && a.design.knobs.reviewShare >= 0.5 && a.people > 0
+export const sameHands = (a: Assessment) => a.scenario.value.kind === 'minutes' && a.scenario.audience === 'staff' && a.design.knobs.reviewShare >= 0.5 && a.people > 0
 /** What one result is worth when it works, in dollars. */
 export const worth = (s: Scenario) => (s.value.kind === 'minutes' ? (s.value.each / 60) * (s.value.rate ?? 40) : s.value.each) * s.value.share
 
@@ -49,29 +49,46 @@ export function irr(flows: number[]): number | null {
   return (low + high) / 2
 }
 const through = new WeakMap<Assessment, number>()
-export function businessCase(a: Assessment, t: Terms, change: { value?: number; tech?: number; build?: number } = {}): Case {
+type Change = { value?: number; tech?: number; build?: number }
+
+/** Reprice at actual demand. The bill includes minimum replicas, storage,
+ * commitments, free tiers and stepwise capacity that survive low adoption. */
+function technologyAt(a: Assessment, share: number) {
+  if (share === 1) return a.tech
+  return assess(a.scenario, a.pattern, { ...a.design, load: a.design.load * share }).tech
+}
+
+export function businessCase(a: Assessment, t: Terms, change: Change = {}): Case {
+  const prices = new Map<number, number>()
+  return cashFlows(a, t, change, share => {
+    if (!prices.has(share)) prices.set(share, technologyAt(a, share))
+    return prices.get(share)!
+  })
+}
+
+function cashFlows(a: Assessment, t: Terms, change: Change, priceAt: (share: number) => number): Case {
   const s = a.scenario
   let wrong = through.get(a)
   if (wrong === undefined) through.set(a, (wrong = countsMistakes(a.pattern) ? mistakes(s, a.pattern, a).through : 0))
   const own = sameHands(a), rate = s.value.kind === 'minutes' ? s.value.rate ?? 40 : 0
   const each = worth(s) - (own ? (a.work.reviewMin / 60) * a.design.knobs.reviewShare * rate : 0)
   const value = a.requests * each * t.realised * (change.value ?? 1)
-  const tech = a.tech * (change.tech ?? 1), people = own ? 0 : a.people, support = t.supportPeople * t.personMonth, errors = wrong * t.costOfMistake * t.noticed
+  const tech = (share: number) => priceAt(share) * (change.tech ?? 1)
+  const monthlyTech = tech(t.adoption), people = own ? 0 : a.people, support = t.supportPeople * t.personMonth, errors = wrong * t.costOfMistake * t.noticed
   const build = t.buildWeeks * t.weekCost * (change.build ?? 1), training = t.training * (s.audience === 'staff' ? a.work.users : 0)
   const flows = [-build]
   for (let m = 1; m <= t.months; m++) {
     const ramp = Math.min(1, m / Math.max(1, t.ramp)), before = Math.min(1, (m - 1) / Math.max(1, t.ramp))
     const share = t.adoption * ramp * (1 + t.growth) ** (m / 12)
-    // Work only costs money when it moves over. Support does not wait.
-    flows.push((value - people - errors) * share - tech * share * (1 - t.priceDrop) ** (m / 12) - support - training * t.adoption * (ramp - before))
+    flows.push((value - people - errors) * share - tech(share) * (1 - t.priceDrop) ** (m / 12) - support - training * t.adoption * (ramp - before))
   }
   const running: number[] = []
   flows.reduce((sum, f) => { running.push(sum + f); return sum + f }, 0)
   const back = running.findIndex((x, i) => i > 0 && x >= 0)
   return {
-    terms: t, build, training: training * t.adoption, monthlyValue: value * t.adoption, monthlyCost: (tech + people + errors) * t.adoption + support, flows, running, npv: npv(t.discount, flows), irr: irr(flows), payback: back < 0 ? null : back,
+    terms: t, build, training: training * t.adoption, monthlyValue: value * t.adoption, monthlyCost: monthlyTech + (people + errors) * t.adoption + support, flows, running, npv: npv(t.discount, flows), irr: irr(flows), payback: back < 0 ? null : back,
     total: running[running.length - 1]!, yearOne: running[Math.min(12, t.months)]!,
-    parts: { value: value * t.adoption, tech: tech * t.adoption, people: people * t.adoption, support, errors: errors * t.adoption },
+    parts: { value: value * t.adoption, tech: monthlyTech, people: people * t.adoption, support, errors: errors * t.adoption },
   }
 }
 
@@ -80,8 +97,17 @@ export interface Range { p10: number; p50: number; p90: number; loss: number; bi
 export function spread(a: Assessment, t: Terms, { runs = 2000, seed = 5 } = {}): Range {
   const r = new Random(seed)
   const out: number[] = [], back: number[] = []
+  // Only the Monte Carlo range uses interpolation. Price the deployment at
+  // 101 points, including zero adoption, instead of re-sizing it 72,000 times.
+  const stepSize = Math.max(1, (1 + t.growth) ** (t.months / 12)) / 100
+  const prices = Array.from({ length: 101 }, (_, i) => technologyAt(a, stepSize * i))
+  const estimate = (share: number) => {
+    const at = Math.max(0, Math.min(100, share / stepSize))
+    const lo = Math.min(99, Math.floor(at))
+    return prices[lo]! + (at - lo) * (prices[lo + 1]! - prices[lo]!)
+  }
   for (let i = 0; i < runs; i++) {
-    const c = businessCase(a, { ...t, adoption: Math.min(1, r.triangular(t.adoption * 0.35, t.adoption, t.adoption * 1.25)), ramp: r.triangular(t.ramp * 0.7, t.ramp, t.ramp * 2.2), supportPeople: t.supportPeople * r.triangular(0.8, 1, 1.8), realised: t.realised * r.triangular(0.3, 1, 1.3) }, { value: r.triangular(0.5, 1, 1.2), tech: r.triangular(0.7, 1, 2.2), build: r.triangular(0.85, 1, 2) })
+    const c = cashFlows(a, { ...t, adoption: Math.min(1, r.triangular(t.adoption * 0.35, t.adoption, t.adoption * 1.25)), ramp: r.triangular(t.ramp * 0.7, t.ramp, t.ramp * 2.2), supportPeople: t.supportPeople * r.triangular(0.8, 1, 1.8), realised: t.realised * r.triangular(0.3, 1, 1.3) }, { value: r.triangular(0.5, 1, 1.2), tech: r.triangular(0.7, 1, 2.2), build: r.triangular(0.85, 1, 2) }, estimate)
     out.push(c.npv); back.push(c.payback ?? 999)
   }
   const v = sorted(out), lo = rank(v, 0.01), hi = rank(v, 0.99), N = 28, step = (hi - lo) / N || 1

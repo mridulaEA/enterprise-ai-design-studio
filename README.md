@@ -50,6 +50,8 @@ Try **New design** with “Triage supplier invoices, detect beneficiary changes 
 
 Live mode is **disabled by default**. No model credentials ship with the app. Configure an approved endpoint and authenticated private gateway using the [live agent guide](docs/live-agent.md). The browser receives one complete proposal for manual review. Check its assumptions against the final configuration after local sizing or edits. No agent can deploy resources or act on a client system.
 
+On an approved server, the design dialog streams stage progress. **AI evals → Run live evaluation** makes one separate request to test a model against the selected scenario’s routing rule. Inspect measured timings and usage in **FinOps** or **Observability**. The server can export content-free traces. [Reconcile costs](docs/billing-reconciliation.md) against a local trace-linked statement. The [open-source assessment](docs/open-source-assessment.md) covers nine implementation options and tests for further adoption.
+
 ## What the results mean
 
 Use invented data. Drafts, generated cases, snapshots, evidence notes and preferences live in the browser profile. The server has no account or shared workspace database. Clearing site data can erase work. A download can contain everything entered in a design.
@@ -61,6 +63,7 @@ Each case has a dependency graph, sample data, review rule, cost driver and moni
 | Area | Details |
 | --- | --- |
 | Catalog | [50 reference topics and 50 extensions](docs/coverage.md) · [adoption checks for the reference topics](docs/adoption-checks.csv) |
+| Integration evidence | [Portfolio review and engineering checks](docs/integration-evidence.md) · [Live workflow](docs/live-agent.md) · [Billing reconciliation](docs/billing-reconciliation.md) |
 | Design choices | [Uploaded prototype and prior project patterns](docs/studio-review.md) · [Tools that complement the studio](docs/landscape.md) |
 | Calculations | [Capacity and cost equations](docs/model.md) · [Synthetic records, evals and traces](docs/experiments.md) |
 | Architecture | [React interface](src/main.tsx) · [scenario catalog](src/catalog.ts) · [industry extensions](src/industries.ts) · [local planning rules](src/localAgents.ts) · [capacity planner](src/planner.ts) · [graph contract](blueprint.mjs) · [simulator](src/engine.ts) · [experiment engine](src/experiments.ts) |
