@@ -1,0 +1,418 @@
+{
+  "vendor": "AWS",
+  "readOn": "2027-01-01",
+  "method": "AWS public price files",
+  "regions": {
+    "us": "us-east-1",
+    "eu": "eu-central-1"
+  },
+  "items": {
+    "alb_h": {
+      "what": "Application Load Balancer",
+      "per": "hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AWSELB",
+      "us": 0.0225,
+      "eu": 0.027
+    },
+    "alb_lcu_h": {
+      "what": "Load balancer capacity unit",
+      "per": "LCU-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AWSELB",
+      "us": 0.008,
+      "eu": 0.008
+    },
+    "aoss_ocu_h": {
+      "what": "OpenSearch Serverless capacity unit",
+      "per": "OCU-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonES",
+      "us": 0.24,
+      "eu": 0.339
+    },
+    "apigw_req": {
+      "what": "API Gateway HTTP request",
+      "per": "request",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonApiGateway",
+      "us": 0.000001,
+      "eu": 0.0000012
+    },
+    "athena_tb": {
+      "what": "Athena data scanned",
+      "per": "TB",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonAthena",
+      "us": 5,
+      "eu": 5
+    },
+    "cognito_mau": {
+      "what": "Cognito Essentials",
+      "per": "monthly user",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonCognito",
+      "us": 0.015,
+      "eu": 0.015
+    },
+    "cw_log_gb": {
+      "what": "CloudWatch Logs ingestion",
+      "per": "GB",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonCloudWatch",
+      "us": 0.5,
+      "eu": 0.63
+    },
+    "ddb_gb": {
+      "what": "DynamoDB storage",
+      "per": "GB-month",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonDynamoDB",
+      "us": 0.25,
+      "eu": 0.306
+    },
+    "ddb_read": {
+      "what": "DynamoDB on-demand read unit",
+      "per": "unit",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonDynamoDB",
+      "us": 1.25e-7,
+      "eu": 1.525e-7
+    },
+    "ddb_write": {
+      "what": "DynamoDB on-demand write unit",
+      "per": "unit",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonDynamoDB",
+      "us": 6.25e-7,
+      "eu": 7.625e-7
+    },
+    "embed_1k": {
+      "what": "Titan Text Embeddings V2",
+      "per": "1,000 tokens",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonBedrock",
+      "us": 0.00002,
+      "eu": 0.0002
+    },
+    "endpoint_cpu_h": {
+      "what": "SageMaker endpoint, ml.m5.xlarge",
+      "per": "instance-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonSageMaker",
+      "us": 0.23,
+      "eu": 0.276
+    },
+    "endpoint_gpu_h": {
+      "what": "SageMaker endpoint, ml.g6.12xlarge with 4 L4 GPUs",
+      "per": "instance-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonSageMaker",
+      "us": 5.752,
+      "eu": 7.1929
+    },
+    "endpoint_h100_h": {
+      "what": "SageMaker endpoint, ml.p5.48xlarge with 8 H100 GPUs",
+      "per": "instance-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonSageMaker",
+      "us": 63.296
+    },
+    "fargate_arm_gb_h": {
+      "what": "Fargate memory, ARM",
+      "per": "GB-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonECS",
+      "us": 0.00356,
+      "eu": 0.00409
+    },
+    "fargate_arm_vcpu_h": {
+      "what": "Fargate vCPU, ARM",
+      "per": "vCPU-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonECS",
+      "us": 0.03238,
+      "eu": 0.03725
+    },
+    "fargate_gb_h": {
+      "what": "Fargate memory, x86",
+      "per": "GB-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonECS",
+      "us": 0.004445,
+      "eu": 0.00511
+    },
+    "fargate_vcpu_h": {
+      "what": "Fargate vCPU, x86",
+      "per": "vCPU-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonECS",
+      "us": 0.04048,
+      "eu": 0.04656
+    },
+    "guard_content": {
+      "what": "Guardrails content filter",
+      "per": "text unit",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonBedrock",
+      "us": 0.00015,
+      "eu": 0.00015
+    },
+    "guard_ground": {
+      "what": "Guardrails grounding check",
+      "per": "text unit",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonBedrock",
+      "us": 0.0001,
+      "eu": 0.0001
+    },
+    "guard_pii": {
+      "what": "Guardrails personal data filter",
+      "per": "text unit",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonBedrock",
+      "us": 0.0001,
+      "eu": 0.0001
+    },
+    "iot_msg": {
+      "what": "IoT Core message",
+      "per": "message",
+      "source": "https://aws.amazon.com/",
+      "file": "AWSIoT",
+      "us": 0.000001,
+      "eu": 0.000006
+    },
+    "kinesis_in_gb": {
+      "what": "Kinesis on-demand write",
+      "per": "GB",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonKinesis",
+      "us": 0.08,
+      "eu": 0.096
+    },
+    "kinesis_out_gb": {
+      "what": "Kinesis on-demand read",
+      "per": "GB",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonKinesis",
+      "us": 0.04,
+      "eu": 0.048
+    },
+    "kinesis_stream_h": {
+      "what": "Kinesis on-demand stream",
+      "per": "stream-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonKinesis",
+      "us": 0.04,
+      "eu": 0.048
+    },
+    "kms_key": {
+      "what": "KMS customer key",
+      "per": "key-month",
+      "source": "https://aws.amazon.com/",
+      "file": "awskms",
+      "us": 1,
+      "eu": 1
+    },
+    "kms_req": {
+      "what": "KMS request",
+      "per": "request",
+      "source": "https://aws.amazon.com/",
+      "file": "awskms",
+      "us": 0.000003,
+      "eu": 0.000003
+    },
+    "lambda_gb_s": {
+      "what": "Lambda compute",
+      "per": "GB-second",
+      "source": "https://aws.amazon.com/",
+      "file": "AWSLambda",
+      "us": 0.0000166667,
+      "eu": 0.0000166667
+    },
+    "lambda_request": {
+      "what": "Lambda request",
+      "per": "request",
+      "source": "https://aws.amazon.com/",
+      "file": "AWSLambda",
+      "us": 2e-7,
+      "eu": 2e-7
+    },
+    "neptune_ncu_h": {
+      "what": "Neptune Serverless capacity unit",
+      "per": "NCU-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonNeptune",
+      "us": 0.1608,
+      "eu": 0.1941
+    },
+    "pg_h": {
+      "what": "RDS PostgreSQL, db.m7g.large",
+      "per": "instance-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonRDS",
+      "us": 0.168,
+      "eu": 0.2
+    },
+    "rerank": {
+      "what": "Cohere Rerank 3.5",
+      "per": "search",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonBedrockFoundationModels",
+      "us": 0.002,
+      "eu": 0.002
+    },
+    "s3_gb": {
+      "what": "S3 Standard storage",
+      "per": "GB-month",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonS3",
+      "us": 0.023,
+      "eu": 0.0245
+    },
+    "s3_get": {
+      "what": "S3 read request",
+      "per": "request",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonS3",
+      "us": 4e-7,
+      "eu": 4.3e-7
+    },
+    "s3_put": {
+      "what": "S3 write request",
+      "per": "request",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonS3",
+      "us": 0.000005,
+      "eu": 0.0000054
+    },
+    "s3v_gb": {
+      "what": "S3 Vectors storage",
+      "per": "GB-month",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonS3",
+      "us": 0.06,
+      "eu": 0.064
+    },
+    "s3v_query": {
+      "what": "S3 Vectors query",
+      "per": "query",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonS3",
+      "us": 0.0000025,
+      "eu": 0.0000027
+    },
+    "secret_mo": {
+      "what": "Secrets Manager secret",
+      "per": "secret-month",
+      "source": "https://aws.amazon.com/",
+      "file": "AWSSecretsManager",
+      "us": 0.4,
+      "eu": 0.4
+    },
+    "secret_req": {
+      "what": "Secrets Manager call",
+      "per": "request",
+      "source": "https://aws.amazon.com/",
+      "file": "AWSSecretsManager",
+      "us": 0.000005,
+      "eu": 0.000005
+    },
+    "sfn_step": {
+      "what": "Step Functions state transition",
+      "per": "step",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonStates",
+      "us": 0.000025,
+      "eu": 0.000025
+    },
+    "sqs_req": {
+      "what": "SQS standard request",
+      "per": "request",
+      "source": "https://aws.amazon.com/",
+      "file": "AWSQueueService",
+      "us": 4e-7,
+      "eu": 4e-7
+    },
+    "stt_batch_s": {
+      "what": "Transcribe batch",
+      "per": "second",
+      "source": "https://aws.amazon.com/",
+      "file": "transcribe",
+      "us": 0.0001,
+      "eu": 0.0001
+    },
+    "stt_stream_s": {
+      "what": "Transcribe streaming",
+      "per": "second",
+      "source": "https://aws.amazon.com/",
+      "file": "transcribe",
+      "us": 0.0001667,
+      "eu": 0.0001667
+    },
+    "textract_forms": {
+      "what": "Textract forms",
+      "per": "page",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonTextract",
+      "us": 0.05,
+      "eu": 0.05
+    },
+    "textract_read": {
+      "what": "Textract text reading",
+      "per": "page",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonTextract",
+      "us": 0.0015,
+      "eu": 0.0015
+    },
+    "train_gpu_h": {
+      "what": "SageMaker training, ml.g6.12xlarge",
+      "per": "instance-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonSageMaker",
+      "us": 5.752,
+      "eu": 7.193
+    },
+    "tts_char": {
+      "what": "Polly neural voice",
+      "per": "character",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonPolly",
+      "us": 0.000016,
+      "eu": 0.000016
+    },
+    "valkey_h": {
+      "what": "ElastiCache Valkey, cache.m7g.large",
+      "per": "node-hour",
+      "source": "https://aws.amazon.com/",
+      "file": "AmazonElastiCache",
+      "us": 0.1264,
+      "eu": 0.1504
+    },
+    "waf_acl": {
+      "what": "WAF web ACL",
+      "per": "month",
+      "source": "https://aws.amazon.com/",
+      "file": "awswaf",
+      "us": 5,
+      "eu": 5
+    },
+    "waf_req": {
+      "what": "WAF request",
+      "per": "request",
+      "source": "https://aws.amazon.com/",
+      "file": "awswaf",
+      "us": 6e-7,
+      "eu": 6e-7
+    },
+    "waf_rule": {
+      "what": "WAF rule",
+      "per": "month",
+      "source": "https://aws.amazon.com/",
+      "file": "awswaf",
+      "us": 1,
+      "eu": 1
+    }
+  }
+}

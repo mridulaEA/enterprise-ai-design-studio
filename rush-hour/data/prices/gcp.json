@@ -1,0 +1,139 @@
+{
+  "vendor": "Google Cloud",
+  "readOn": "2027-01-01",
+  "method": "Read by hand from Google Cloud pricing pages. US list prices. Where no EU price is recorded the studio uses the US price and says so.",
+  "items": {
+    "run_vcpu_s": {
+      "what": "Cloud Run vCPU",
+      "per": "vCPU-second",
+      "us": 2.4e-05,
+      "source": "https://cloud.google.com/run/pricing"
+    },
+    "run_gb_s": {
+      "what": "Cloud Run memory",
+      "per": "GB-second",
+      "us": 2.5e-06,
+      "source": "https://cloud.google.com/run/pricing"
+    },
+    "run_req": {
+      "what": "Cloud Run request",
+      "per": "request",
+      "us": 4e-07,
+      "source": "https://cloud.google.com/run/pricing"
+    },
+    "fs_read": {
+      "what": "Firestore read",
+      "per": "document",
+      "us": 3e-07,
+      "source": "https://cloud.google.com/firestore/pricing"
+    },
+    "fs_write": {
+      "what": "Firestore write",
+      "per": "document",
+      "us": 9e-07,
+      "source": "https://cloud.google.com/firestore/pricing"
+    },
+    "ps_gb": {
+      "what": "Pub/Sub throughput",
+      "per": "GB",
+      "us": 0.0390625,
+      "source": "https://cloud.google.com/pubsub/pricing"
+    },
+    "doc_read": {
+      "what": "Document AI text reading",
+      "per": "page",
+      "us": 0.0015,
+      "source": "https://cloud.google.com/document-ai/pricing"
+    },
+    "doc_form": {
+      "what": "Document AI form parser",
+      "per": "page",
+      "us": 0.03,
+      "source": "https://cloud.google.com/document-ai/pricing"
+    },
+    "armor_tok": {
+      "what": "Model Armor",
+      "per": "million tokens",
+      "us": 0.1,
+      "source": "https://cloud.google.com/security/products/model-armor"
+    },
+    "waf_req": {
+      "what": "Cloud Armor request",
+      "per": "request",
+      "us": 7.5e-07,
+      "source": "https://cloud.google.com/armor/pricing"
+    },
+    "waf_policy": {
+      "what": "Cloud Armor policy",
+      "per": "month",
+      "us": 5,
+      "source": "https://cloud.google.com/armor/pricing"
+    },
+    "mem_gb_h": {
+      "what": "Memorystore for Redis, Standard 5 to 10 GB",
+      "per": "GB-hour",
+      "us": 0.054,
+      "source": "https://cloud.google.com/memorystore/docs/redis/pricing"
+    },
+    "log_gb": {
+      "what": "Cloud Logging",
+      "per": "GB",
+      "us": 0.5,
+      "source": "https://cloud.google.com/stackdriver/pricing"
+    },
+    "stt_min": {
+      "what": "Speech-to-Text V2",
+      "per": "minute",
+      "us": 0.016,
+      "source": "https://cloud.google.com/speech-to-text/pricing"
+    },
+    "tts_char": {
+      "what": "Text-to-Speech Neural2",
+      "per": "character",
+      "us": 1.6e-05,
+      "source": "https://cloud.google.com/text-to-speech/pricing"
+    },
+    "secret": {
+      "what": "Secret Manager active version",
+      "per": "month",
+      "us": 0.06,
+      "source": "https://cloud.google.com/secret-manager/pricing"
+    },
+    "mau": {
+      "what": "Identity Platform",
+      "per": "monthly user",
+      "us": 0.0055,
+      "source": "https://cloud.google.com/identity-platform/pricing"
+    },
+    "wf_step": {
+      "what": "Workflows internal step",
+      "per": "step",
+      "us": 1e-05,
+      "source": "https://cloud.google.com/workflows/pricing"
+    },
+    "sql_vcpu_h": {
+      "what": "Cloud SQL vCPU",
+      "per": "vCPU-hour",
+      "us": 0.0413,
+      "source": "https://cloud.google.com/sql/pricing"
+    },
+    "sql_gb_h": {
+      "what": "Cloud SQL memory",
+      "per": "GB-hour",
+      "us": 0.007,
+      "source": "https://cloud.google.com/sql/pricing"
+    },
+    "node_h": {
+      "what": "Vertex AI serving node, e2-standard-8",
+      "per": "node-hour",
+      "us": 0.308252552,
+      "source": "https://cloud.google.com/vertex-ai/pricing"
+    },
+    "bq_tb": {
+      "what": "BigQuery on-demand",
+      "per": "TiB scanned",
+      "us": 6.25,
+      "source": "https://cloud.google.com/bigquery/pricing"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "rush-hour",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "An enterprise AI design studio. Pick a use case, run it at rush hour, break it, fix it and price it.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "validate": "node scripts/validate.ts",
+    "simulate": "node scripts/simulate.ts",
+    "prices:refresh": "node scripts/refresh-prices.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^6.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
