@@ -1,0 +1,164 @@
+.model-review {
+  container-type: inline-size;
+  margin: 12px 0 16px;
+  font-size: 12px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.model-bill {
+  padding: 12px 14px;
+  color: var(--muted);
+  background: var(--raised);
+  border-radius: 10px;
+}
+
+.model-bill-heading,
+.model-bill-sum {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.model-bill-heading {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.model-bill-heading strong:last-child {
+  color: var(--accent);
+}
+
+.model-volume {
+  margin: 4px 0 8px;
+}
+
+.model-bill-line {
+  display: grid;
+  grid-template-columns: 1fr auto minmax(70px, auto);
+  align-items: baseline;
+  gap: 2px 12px;
+  padding-block: 2px;
+  text-align: right;
+}
+
+.model-bill-line span:first-child {
+  text-align: left;
+}
+
+.model-bill b,
+.model-review tbody th {
+  color: var(--text);
+  font-weight: 540;
+}
+
+.model-bill-sum {
+  border-top: 1px solid var(--border);
+  margin-top: 7px;
+  padding-top: 7px;
+}
+
+.model-bill-sum b {
+  margin-left: 3px;
+}
+
+.model-review table {
+  margin: 15px 0 7px;
+  font-size: inherit;
+}
+
+.model-review caption {
+  text-align: left;
+  font-size: 14px;
+  font-weight: 610;
+  margin-bottom: 6px;
+}
+
+.model-review :is(th, td) {
+  padding: 5px 6px;
+  vertical-align: middle;
+}
+
+.model-review tr > :last-child {
+  width: 66px;
+}
+
+.model-review button {
+  min-width: 48px;
+  min-height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-weight: 570;
+}
+
+.model-review button:hover,
+.model-review .model-active {
+  background: var(--soft);
+  color: var(--accent);
+}
+
+.model-review .model-active button {
+  border-color: transparent;
+  cursor: default;
+}
+
+.model-review .model-saving {
+  color: var(--green);
+}
+
+.model-review .model-change,
+.model-review p {
+  color: var(--muted);
+}
+
+.model-review p {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@container (max-width: 410px) {
+  .model-review tr {
+    display: grid;
+    grid-template-columns: 1fr 24% 21% 55px;
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+    padding-block: 5px;
+  }
+
+  .model-review :is(th, td) {
+    padding: 0 2px;
+    border: 0;
+  }
+
+  .model-review tr > :nth-child(2),
+  .model-review tr > :nth-child(3) {
+    grid-column: 2;
+  }
+
+  .model-review tr > :nth-child(3) {
+    grid-row: 2;
+    font-size: 11px;
+  }
+
+  .model-review tr > :is(:first-child, :nth-child(4), :last-child) {
+    grid-row: 1 / span 2;
+    width: auto;
+  }
+
+  .model-review button {
+    min-height: 35px;
+  }
+
+  .model-bill-line {
+    grid-template-columns: 1fr auto;
+    gap: 0 8px;
+    text-align: left;
+  }
+
+  .model-bill-line b {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+  }
+}
