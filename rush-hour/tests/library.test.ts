@@ -14,7 +14,7 @@ import { TARGETS } from './helpers.ts'
 
 const walk = (calls: Call[]): Call[] => calls.flatMap((c) => [c, ...walk(c.inside ?? [])])
 describe('the library', () => {
-  it('has the size the pages say it has', () => { expect(scenarios).toHaveLength(163); expect(sectors).toHaveLength(24); expect(disciplines).toHaveLength(4); expect(patterns).toHaveLength(17) })
+  it('has the size the pages say it has', () => { expect(scenarios).toHaveLength(198); expect(sectors).toHaveLength(24); expect(disciplines).toHaveLength(4); expect(patterns).toHaveLength(22) })
   it('gives every scenario its own id, title and worst case', () => { for (const f of ['id', 'title', 'worst'] as const) expect(new Set(scenarios.map((s) => s[f])).size, f).toBe(scenarios.length) })
   it('uses ids that are safe in an address', () => { for (const s of scenarios) expect(s.id).toMatch(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/) })
   it('fills in every scenario', () => {

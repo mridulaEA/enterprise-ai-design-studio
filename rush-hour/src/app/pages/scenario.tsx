@@ -7,10 +7,11 @@ import { across } from '../../engine/fixes.ts'
 import { assess, fmt, newDesign, secs, usd } from '../../engine/model.ts'
 import type { Target } from '../../engine/types.ts'
 import { scenarios } from '../../library/scenarios.ts'
+import { storyFor } from '../../library/story.ts'
 import { LineList, loads, TransitMap } from '../map.tsx'
 import { href, go } from '../route.ts'
 import { choosePlatform, patternOf, scenarioOf, slotOf, useStore } from '../store.ts'
-import { Choice, Fact, Pick, Platform, Status, Table } from '../ui.tsx'
+import { Fact, Pick, Platform, Status, Table } from '../ui.tsx'
 import { useChallenges, useLab } from '../lab/use.ts'
 
 const DATA: Record<string, string> = { public: 'public', internal: 'internal', personal: 'personal', health: 'health', payment: 'payment', secret: 'confidential', children: 'about children', biometric: 'biometric' }
@@ -22,7 +23,7 @@ export function ScenarioPage({ id }: { id: string }) {
   const near = scenarios.filter((x) => x.id !== id && (x.sector === s.sector || x.pattern === s.pattern)).sort((x, y) => Number(y.sector === s.sector) - Number(x.sector === s.sector)).slice(0, 8)
   return <>
     <header className="band slim"><div className="split"><div className="gap"><p className="soft"><a href={href('scenarios', s.sector.toLowerCase().replace(/[^a-z0-9]+/g, '-'))}>{s.sector}</a></p><h1>{s.title}</h1><p className="lead">{s.line}</p>
-      <div className="row">{p.story.length > 0 && <a className="button main" href={href('story', id)}>Build it step by step</a>}<a className={p.story.length ? 'button' : 'button main'} href={href('lab', id)}>Open the lab</a></div></div>
+      <div className="row"><a className="button main" href={href('story', id)}>Build it step by step</a><a className="button" href={href('lab', id)}>Open the lab</a></div></div>
       <div className="worst"><h2>The worst that could happen</h2><p>{s.worst}</p>{s.opening && <p><Status is="severe">Right now</Status> {s.opening.why}</p>}</div></div></header>
     <section className="band flush"><div className="gap"><Platform target={target} area={area} base={base} onChange={choosePlatform} />
       {list ? <LineList pattern={p} scenario={s} a={a} load={loads(p, a)} /> : <div className="scroll mapbox"><TransitMap pattern={p} scenario={s} a={a} load={loads(p, a)} products onPick={() => go('lab', id)} /></div>}
@@ -42,26 +43,28 @@ function Views({ id }: { id: string }) {
   return <div className="gap"><div className="head"><h2>See it as someone else</h2></div><Pick label="Read it as" value={role} options={(Object.entries(ROLES) as [Role, { name: string }][]).map(([k, v]) => [k, v.name] as [Role, string])} onChange={setRole} /><p className="lead">{ROLES[role].cares}</p><ul className="points">{m.points.map((x) => <li key={x.says} className={x.good ? 'good' : 'bad'}><p>{x.says}</p>{!x.good && x.fix && <a className="button small" href={href('lab', id, x.tab)}>{x.fix}</a>}</li>)}</ul></div>
 }
 
-/** A system's name as it reads inside a sentence: “the card system”, “billing”, “the ERP”. */
-const named = (x: string) => { const w = /^[A-Z]{2}/.test(x) ? x : x.charAt(0).toLowerCase() + x.slice(1); return /(s|data|ing|history|ation)$/i.test(x) ? w : `the ${w}` }
+const KIND = { start: 'The first version', break: 'It breaks', fix: 'The fix', know: 'Worth knowing', end: 'Ready' } as const
+/** Long enough to read a step without hurrying. */
+const pause = (text: string) => 2200 + text.split(/\s+/).length * 330
 export function StoryPage({ id }: { id: string }) {
   const s = scenarioOf(id)!, p = patternOf(s), target = useStore((x) => x.target), area = useStore((x) => x.area), base = useStore((x) => x.base)
-  const a = useMemo(() => assess(s, p, newDesign(s, p, target, area, base, true)), [s, p, target, area, base])
-  const [i, setI] = useState(0), steps = p.story, step = steps[Math.min(i, steps.length - 1)], [talk, setTalk] = useState(false)
-  const first = a.firstToBreak, words: Record<string, string> = { who: s.who, system: s.systems[0] ? named(s.systems[0]) : 'your systems', worst: s.worst, perDay: fmt(a.work.perDay), cost: usd(a.tech), break: fmt(a.breaksAt), target: secs(s.slo.p95), firstPart: first ? a.parts.get(first)!.name.toLowerCase().replace(/^ai /, 'AI ') : 'one part', firstId: first ?? '' }
-  const fill = (t: string) => t.replace(/\{(\w+)\}/g, (_, k: string) => words[k] ?? '')
-  const ids = (l?: string[]) => new Set((l ?? []).map((x) => fill(x)).filter((x) => x in p.parts))
-  const before = ids(steps[i - 1]?.show), show = ids(step?.show), fresh = new Set([...show].filter((x) => !before.has(x)))
-  const body = step ? fill(step.body) : ''
-  useEffect(() => { setI(0) }, [id])
-  useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.target as HTMLElement).closest('input,select,textarea')) return; if (e.key === 'ArrowRight') setI((x) => Math.min(steps.length - 1, x + 1)); if (e.key === 'ArrowLeft') setI((x) => Math.max(0, x - 1)) }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [steps.length])
-  useEffect(() => { if (!talk || !step || typeof speechSynthesis === 'undefined') return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(`${fill(step.title)}. ${body}`); u.rate = 1.02; speechSynthesis.speak(u); return () => speechSynthesis.cancel() }, [talk, i, id]) // eslint-disable-line
-  if (!step) return <div className="band"><p>There is no story for a design you made yourself. <a href={href('lab', id)}>Open it in the lab.</a></p></div>
-  const last = i === steps.length - 1, KIND = { start: 'The first version', break: 'It breaks', fix: 'The fix', end: 'Ready' }
-  const jump = <Choice label="Jump to a step" hide value={String(i)} options={steps.map((_, n) => [String(n), String(n + 1)] as [string, string])} onChange={(v) => setI(Number(v))} />
-  return <><header className="band slim tellhead"><p><a href={href('scenario', id)}>{s.title}</a></p>{jump}</header>
-    <div className="mapbox wide"><TransitMap pattern={p} scenario={s} a={a} show={show} focus={ids(step.focus)} hurt={ids(step.hurt)} products moving={false} label={`${fill(step.title)}: ${[...show].map((x) => a.parts.get(x)?.name).join(', ')}`} /></div>
-    <section className="band tint tell"><div className="split"><div className="gap tight"><Status is={step.kind === 'break' ? 'severe' : 'good'}>{KIND[step.kind]}</Status><h1>{fill(step.title)}</h1><p className="lead" aria-live="polite">{body}</p></div>
-      <div className="gap"><div className="row"><button type="button" className="quiet" disabled={i === 0} onClick={() => setI(i - 1)}>Back</button>{last ? <a className="button main" href={href('lab', id)}>Open the lab</a> : <button type="button" className="main" onClick={() => setI(i + 1)}>Next</button>}{typeof speechSynthesis !== 'undefined' && <button type="button" className="quiet" aria-pressed={talk} onClick={() => { if (talk) speechSynthesis.cancel(); setTalk(!talk) }}>{talk ? 'Stop reading' : 'Read aloud'}</button>}</div>
-        {step.kind === 'fix' && fresh.size > 0 && <div><h3>New on {TARGETS[target]}</h3><ul className="added">{[...fresh].map((f) => <li key={f}><b>{a.parts.get(f)?.name}</b><small>{a.parts.get(f)?.product.name}</small></li>)}</ul></div>}</div></div></section></>
+  const { steps, a } = useMemo(() => storyFor(s, p, target, area, base), [s, p, target, area, base])
+  const [i, setI] = useState(0), [talk, setTalk] = useState(false), [play, setPlay] = useState(false), at = Math.min(i, steps.length - 1), step = steps[at]!, last = at === steps.length - 1
+  const before = new Set(steps[at - 1]?.show), show = new Set(step.show), fresh = step.show.filter((x) => !before.has(x))
+  const voice = typeof speechSynthesis !== 'undefined', move = (n: number) => { setPlay(false); setI(Math.min(steps.length - 1, Math.max(0, n))) }
+  useEffect(() => { setI(0); setPlay(false) }, [id])
+  useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.target as HTMLElement).closest('input,select,textarea')) return; if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { setPlay(false); setI((x) => Math.min(steps.length - 1, Math.max(0, x + (e.key === 'ArrowRight' ? 1 : -1)))) } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k) }, [steps.length])
+  // Reads the step aloud, or waits long enough to read it, and then goes on by itself if it is playing.
+  useEffect(() => {
+    const text = `${step.title}. ${step.body}`, next = () => { if (play) { if (last) setPlay(false); else setI(at + 1) } }
+    if (talk && voice) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.rate = 1.02; u.onend = next; speechSynthesis.speak(u); return () => { u.onend = null; speechSynthesis.cancel() } }
+    if (!play) return
+    const t = setTimeout(next, pause(text)); return () => clearTimeout(t)
+  }, [talk, play, at, steps]) // eslint-disable-line
+  return <><header className="band slim tellhead"><p><a href={href('scenario', id)}>{s.title}</a></p><div className="row tight"><label className="stepper"><span className="sr">Step</span><select value={at} onChange={(e) => move(Number(e.target.value))}>{steps.map((x, n) => <option key={n} value={n}>{n + 1}. {x.title}</option>)}</select></label><span className="soft">of {steps.length}</span></div></header>
+    <progress className="thread" value={at + 1} max={steps.length} aria-label={`Step ${at + 1} of ${steps.length}`} />
+    <div className="mapbox wide"><TransitMap pattern={p} scenario={s} a={a} show={show} focus={new Set(step.focus)} hurt={new Set(step.hurt)} products moving={false} label={`${step.title}: ${step.show.map((x) => a.parts.get(x)?.name).join(', ')}`} /></div>
+    <section className="band tint tell"><div className="split"><div className="gap tight">{step.kind === 'know' ? <span className="status know">{KIND.know}</span> : <Status is={step.kind === 'break' ? 'severe' : 'good'}>{KIND[step.kind]}</Status>}<h1>{step.title}</h1><p className="lead" aria-live={play ? 'off' : 'polite'}>{step.body}</p></div>
+      <div className="gap"><div className="row"><button type="button" className="quiet" disabled={at === 0} onClick={() => move(at - 1)}>Back</button>{last ? <a className="button main" href={href('lab', id)}>Open the lab</a> : <button type="button" className="main" onClick={() => move(at + 1)}>Next</button>}<button type="button" className="quiet" aria-pressed={play} onClick={() => { if (!play && last) setI(0); setPlay(!play) }}>{play ? 'Pause' : 'Play'}</button>{voice && <button type="button" className="quiet" aria-pressed={talk} onClick={() => setTalk(!talk)}>{talk ? 'Stop reading' : 'Read aloud'}</button>}</div>
+        {step.kind === 'fix' && fresh.length > 0 && <div><h3>New on {TARGETS[target]}</h3><ul className="added">{fresh.map((f) => <li key={f}><b>{a.parts.get(f)?.name}</b><small>{a.parts.get(f)?.product.name}</small></li>)}</ul></div>}</div></div></section></>
 }

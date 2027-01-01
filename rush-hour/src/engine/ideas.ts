@@ -165,3 +165,105 @@ export function memory({ params, layers, heads, head, bits, tokens, seats }: { p
   const weights = (params * bits) / 8, perToken = (2 * layers * heads * head * 2) / 1e9, talk = perToken * tokens
   return { weights, talk, total: (weights + talk * seats) * 1.08, perToken }
 }
+
+/* ------------------------------ One after another ------------------------------ */
+/** Stations in a row pass only as much as the narrowest one. `next` is what you would get if you widened just that one. */
+export function chain(caps: number[], demand: number) {
+  const low = Math.min(...caps), narrow = low < demand ? caps.indexOf(low) : -1, rest = caps.filter((_, i) => i !== narrow)
+  return { passes: Math.min(demand, low), narrow, next: Math.min(demand, ...rest) }
+}
+/** Handing a case from one agent to the next. Either the whole story goes along, or a ticket that says where it is kept. */
+export function handover({ hands, adds, needs, ticket = 60 }: { hands: number; adds: number; needs: number; ticket?: number }) {
+  let whole = 0, by = 0
+  for (let i = 1; i <= hands; i++) { whole += i * adds; by += ticket + Math.min(i, needs) * adds }
+  return { whole, by }
+}
+
+/* --------------------------------- Sharing ---------------------------------- */
+/** Max-min fairness: whoever asks for little gets all of it, and the rest is split evenly among the others. */
+export function fairShare(asks: number[], limit: number): number[] {
+  const got = asks.map(() => 0), open = asks.map((a, i) => [a, i] as const).sort((x, y) => x[0] - y[0])
+  let left = limit
+  open.forEach(([a, i], k) => { const turn = left / (open.length - k); got[i] = Math.min(a, turn); left -= got[i]! })
+  return got
+}
+export type Sharing = 'first' | 'equal' | 'fair'
+export function share(asks: number[], limit: number, how: Sharing): number[] {
+  const all = asks.reduce((n, a) => n + a, 0)
+  // First come, first served gives each one a part of the limit as large as its part of the noise.
+  return how === 'first' ? asks.map((a) => (all > limit ? (a * limit) / all : a)) : how === 'equal' ? asks.map((a) => Math.min(a, limit / asks.length)) : fairShare(asks, limit)
+}
+/** What each helper in a line may do, when a right can be dropped on the way but never added. */
+export function hops(all: readonly string[], line: { needs: readonly string[]; cut: boolean }[]): string[][] {
+  let now = [...all]
+  return line.map((h) => { if (h.cut) now = now.filter((r) => h.needs.includes(r)); return now })
+}
+
+/* --------------------------------- Attention --------------------------------- */
+/**
+ * One question to a person covers a bundle of actions. Many questions wear people out, and a large bundle hides what is in it.
+ * How fast care fades is our judgement. That it fades is not.
+ */
+export function consent({ actions, wrong, bundle, fresh }: { actions: number; wrong: number; bundle: number; fresh: boolean }) {
+  // Two thirds of bad actions are also new in some way: a new person, a new system or a larger amount.
+  const odd = fresh ? actions * wrong * 0.66 + actions * 0.02 : 0, questions = actions / bundle + odd, care = Math.max(0.12, Math.min(0.95, 0.95 - 0.018 * (questions - 8)))
+  const seen = care * bundle ** -0.35, bad = actions * wrong, caught = fresh ? bad * 0.66 * care + bad * 0.34 * seen : bad * seen
+  return { questions, care, caught, past: bad - caught, minutes: (actions / bundle) * (0.3 + 0.08 * Math.sqrt(bundle)) + odd * 0.5 }
+}
+/** A week of alarms. Causes are everywhere and often odd. What people feel is one number. */
+export function alarms({ parts, signals, odd, when }: { parts: number; signals: number; odd: number; when: 'odd' | 'felt' }) {
+  const noise = when === 'odd' ? parts * signals * odd * 7 : 0.15, real = when === 'odd' ? Math.max(1, Math.round(parts * 0.3)) : 1
+  return { noise, real, all: noise + real, read: Math.max(0.05, 1 / (1 + (noise + real) / 60)) }
+}
+
+/* ---------------------------- An allowance for mistakes ---------------------------- */
+export interface AllowanceDay { day: number; left: number; trouble: boolean; held: boolean }
+/** A month of releases. Some go wrong, and each one that does uses up part of what the promise allows. */
+export function allowance({ promise, perWeek, bad, minutes, hold, seed = 5 }: { promise: number; perWeek: number; bad: number; minutes: number; hold: boolean; seed?: number }) {
+  const all = 30 * 1440 * (1 - promise), days: AllowanceDay[] = [], month = (r: Random, keep: boolean) => {
+    let left = all, held = 0, went = 0
+    for (let d = 1; d <= 30; d++) {
+      let trouble = false
+      for (let k = 0; k < 4; k++) if (r.chance(perWeek / 28)) { if (hold && left <= 0) { held++; continue } went++; if (r.chance(bad)) { left -= minutes * (0.4 + 1.2 * r.next()); trouble = true } }
+      if (keep) days.push({ day: d, left, trouble, held: hold && left <= 0 })
+    }
+    return { left, held, went }
+  }
+  const one = month(new Random(seed), true), many = new Random(99), n = 600
+  let broke = 0, went = 0, over = 0
+  for (let i = 0; i < n; i++) { const m = month(many, false); if (m.left < 0) { broke++; over -= m.left } went += m.went }
+  return { all, used: (perWeek * 30 / 7) * bad * minutes, days, left: one.left, held: one.held, broke: broke / n, went: went / n, over: broke ? over / broke : 0 }
+}
+
+/* ------------------------------- Keeping records ------------------------------- */
+export interface Keeping { words: number; facts: number; aside: boolean }
+export const PROMISES: { id: string; says: string; holds: (k: Keeping) => boolean; why: string }[] = [
+  { id: 'gone', says: 'What people wrote is deleted within 30 days', holds: (k) => k.words <= 30, why: 'The words are still there.' },
+  { id: 'show', says: 'You can show what it did, three years later', holds: (k) => k.facts >= 1095, why: 'The record of who did what is already gone.' },
+  { id: 'complain', says: 'You can look into a complaint from 90 days ago', holds: (k) => k.facts >= 90 && (k.words >= 90 || k.aside), why: 'The facts are there, but the words are gone.' },
+  { id: 'watch', says: 'You can find a pattern over a whole year', holds: (k) => k.facts >= 365, why: 'There is not a year of records to look at.' },
+]
+/** Gigabytes kept, when a request leaves about 12 KB of words and half a KB of facts. */
+export const kept = (k: Keeping, perDay: number) => ({ words: (k.words * perDay * 12) / 1e6, facts: (k.facts * perDay * 0.5) / 1e6 })
+
+/* ------------------------------ Who should do it ------------------------------ */
+export type Doer = 'code' | 'model' | 'person'
+export const DOERS: Record<Doer, { name: string; cost: number; seconds: number; right: number }> = { code: { name: 'Code', cost: 0.00002, seconds: 0.05, right: 0.9999 }, model: { name: 'A model', cost: 0.006, seconds: 3, right: 0.97 }, person: { name: 'A person', cost: 2.2, seconds: 3600, right: 0.985 } }
+export const STEPS: { id: string; says: string; best: Doer; why: string }[] = [
+  { id: 'read', says: 'Read the supplier, the date and the total from a photo', best: 'model', why: 'Every supplier’s page looks different, so no rule fits them all.' },
+  { id: 'sum', says: 'Check that the lines add up to the total', best: 'code', why: 'It is arithmetic. A model is sometimes wrong at it, and never faster.' },
+  { id: 'order', says: 'Find the matching order when its number is missing', best: 'model', why: 'It has to weigh names, dates and amounts that nearly fit.' },
+  { id: 'account', says: 'Compare the bank account with the one on file', best: 'code', why: 'Same or not the same. A thief would love a “probably”.' },
+  { id: 'new', says: 'Decide whether a changed bank account is genuine', best: 'person', why: 'Someone calls a number you already had. This is how companies lose millions.' },
+  { id: 'twice', says: 'Stop the same invoice from being paid twice', best: 'code', why: 'Look up the number. Nothing to think about.' },
+  { id: 'note', says: 'Write a polite note about goods that never came', best: 'model', why: 'Words are what it is good at, and a person can read it in five seconds.' },
+  { id: 'dispute', says: 'Agree to pay a bill you do not think you owe', best: 'person', why: 'Somebody has to answer for that, and it cannot be a model.' },
+  { id: 'pay', says: 'Pay it on the day it is due', best: 'code', why: 'A date and an amount. It must be the same every time.' },
+]
+/** One invoice, done by whoever you chose for each step. A person working means an hour before anyone gets to it. */
+export function jobs(pick: Partial<Record<string, Doer>>) {
+  const d = STEPS.map((s) => DOERS[pick[s.id] ?? s.best])
+  return { cost: d.reduce((n, x) => n + x.cost, 0), seconds: d.reduce((n, x) => n + x.seconds, 0), right: STEPS.reduce((n, s, i) => n * (pick[s.id] && pick[s.id] !== s.best ? fits(pick[s.id]!, s.best) : d[i]!.right), 1) }
+}
+/** How often the wrong kind of worker gets it right. */
+const fits = (by: Doer, best: Doer) => (by === 'code' ? (best === 'model' ? 0.55 : 0.5) : by === 'model' ? (best === 'code' ? 0.97 : 0.8) : best === 'code' ? 0.98 : 0.99)

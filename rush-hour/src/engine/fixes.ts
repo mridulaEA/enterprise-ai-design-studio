@@ -1,6 +1,6 @@
 import { controls, held } from './governance.ts'
 import { luck, quality, type Quality } from './evals.ts'
-import { assess, defaultKnobs, newDesign, productsFor, pct, usd, type Assessment } from './model.ts'
+import { assess, defaultKnobs, fmt, hasLoop, newDesign, pct, usd, type Assessment } from './model.ts'
 import { meets, simulate, type Run, type RunOptions } from './simulate.ts'
 import type { Design, Knobs, Pattern, Scenario, Tier } from './types.ts'
 
@@ -26,7 +26,7 @@ export function candidates(s: Scenario, p: Pattern, design: Design, a: Assessmen
   const add = (when: unknown, f: Fix) => { if (when) out.push(f) }
   const own = s.pattern === 'private'
   const main = parts.find((x) => x.spec.model === 'main')
-  const loops = a.work.steps > 1, patient = s.slo.p95 >= 120 || ['docs', 'batch', 'author', 'evalops', 'crew', 'code'].includes(p.id)
+  const loops = hasLoop(p), patient = s.slo.p95 >= 120 || ['docs', 'batch', 'author', 'evalops', 'crew', 'code', 'notes', 'creative'].includes(p.id)
   const hits = JSON.stringify(p.plan).includes('"hit"') && has('cache')
   const tokens = a.uses.filter((u) => u.kind === 'tokens'), servers = a.uses.filter((u) => u.kind === 'servers' && a.parts.get(u.part)!.kind !== 'model'), caps = a.uses.filter((u) => u.kind === 'cap' && !u.soft && u.raise?.length)
   const top = (l: typeof a.uses) => [...l].sort((x, y) => y.share - x.share)[0]
@@ -36,12 +36,20 @@ export function candidates(s: Scenario, p: Pattern, design: Design, a: Assessmen
   add(tokens.length && k.routes < 2 && !own, { id: 'route', group: 'Make room', title: 'Use the same model in a second region', does: 'Each region has its own limit, so you get twice the room.', price: 'Check that your data may go there.', effort: 'days', apply: set({ routes: 2 }) })
   const cap = top(caps)
   add(cap && k.capStep < 3, { id: 'caps', group: 'Make room', title: `Raise the limit on ${cap ? nameOf(cap.part) : ''}`, does: `${cap?.what ?? ''} goes up a step, and so do the other service limits.`, price: 'A request to the vendor. Allow a few days.', effort: 'days', apply: set({ capStep: k.capStep + 1 }) })
+  const stuck = top(a.uses.filter((u) => u.kind === 'cap' && !u.soft && u.rejects && !u.raise?.length && a.parts.get(u.part)!.kind !== 'external'))
+  if (stuck && stuck.share > 0.7) {
+    const part = a.parts.get(stuck.part)!
+    const room = part.options.filter((o) => o.id !== part.product.id).map((o) => { const b = assess(s, p, { ...design, products: { ...design.products, [part.id]: o.id } }); return { o, share: Math.max(0, ...b.uses.filter((u) => u.part === part.id).map((u) => u.share)), usd: b.byPart.get(part.id) ?? 0 } }).filter((x) => x.share < stuck.share * 0.6).sort((x, y) => x.usd - y.usd)[0]
+    if (room) add(true, { id: `room-${part.id}`, group: 'Make room', title: `Use ${room.o.name} for ${part.name}`, does: `${part.product.name} stops at ${fmt(stuck.limit)} ${stuck.unit}, and that cannot be raised. This one has room for more.`, price: room.o.open ? 'You run it yourself, so its bad nights are yours.' : 'Moving takes work, and the new one has its own limits.', effort: 'weeks', apply: (d) => ({ ...d, products: { ...d.products, [part.id]: room.o.id } }) })
+  }
   const server = top(servers)
   add(server && k.serverStep < 3, { id: 'servers', group: 'Make room', title: 'Allow more servers', does: `${server ? nameOf(server.part) : ''} can grow further when it is busy.`, price: 'You pay for what runs. It also lets a fault grow further.', effort: 'a setting', apply: set({ serverStep: k.serverStep + 1 }) })
   add(k.warm < 3 && !['batch', 'evalops'].includes(p.id), { id: 'warm', group: 'Make room', title: 'Keep three times the servers ready', does: 'They are already running when the rush arrives, so nobody waits for one to start.', price: 'You pay for them on quiet nights too.', effort: 'a setting', apply: set({ warm: 3 }) })
 
   add(hits && k.cacheHit < 0.3, { id: 'cache', group: 'Ask for less', title: 'Answer repeated questions from the cache', does: 'About three in ten questions have been asked before. They skip the model.', price: 'A saved answer can be out of date. Clear it when the facts change, and never share one between people with different rights.', effort: 'days', apply: set({ cacheHit: 0.3 }) })
   add(k.trim < 0.25, { id: 'trim', group: 'Ask for less', title: 'Send the model a quarter less text', does: 'Shorter instructions, fewer passages and a summary of old messages.', price: 'Cut further than this and answers get worse.', effort: 'days', apply: set({ trim: 0.25 }) })
+  add(tokens.length && k.reserve === 0 && !own && main?.product.model?.reserve && !patient, { id: 'reserve', group: 'Make room', title: 'Reserve capacity for the busiest hour', does: 'You buy a fixed amount of room that nobody else can use. The rest still pays by the token.', price: 'You pay for it every hour of every day, busy or not. It buys certainty, not savings.', effort: 'weeks', apply: set({ reserve: 1, spill: true }) })
+  add(k.reserve > 0 && !k.spill, { id: 'spill', group: 'Make room', title: 'Let the overflow pay by the token', does: 'When your own capacity is full, the rest goes to the shared lane instead of being turned away.', price: 'The bill is no longer flat. It follows the load again.', effort: 'a setting', apply: set({ spill: true }) })
   add(k.promptCache < 0.9 && !own, { id: 'prefix', group: 'Ask for less', title: 'Put the unchanging text first', does: 'The vendor can reuse the start of the prompt, and charges far less for it.', price: 'Nothing that changes may come before the fixed part.', effort: 'a setting', apply: set({ promptCache: 0.9 }) })
   add(k.tier !== 'small' && k.smallShare < 0.5 && !own, { id: 'route-small', group: 'Ask for less', title: 'Send the easy half to a small model', does: 'A quick check decides which questions are easy.', price: 'Some hard questions will look easy. Watch those scores.', effort: 'weeks', apply: set({ smallShare: 0.5 }) })
   add(a.work.tout > 120 && !k.outputCap && !['author', 'code'].includes(p.id), { id: 'short', group: 'Ask for less', title: 'Ask for shorter answers', does: 'Writing is the slow and expensive part of a model’s work.', price: 'Cut too short, an answer loses its reasons.', effort: 'a setting', apply: set({ outputCap: Math.round(a.work.tout * 0.75) }) })
@@ -58,6 +66,7 @@ export function candidates(s: Scenario, p: Pattern, design: Design, a: Assessmen
   add(k.clientRetries > 0, { id: 'apps', group: 'Survive a failure', title: 'Stop the apps from trying again', does: 'People’s phones and browsers no longer pile on when things are slow.', price: 'The person has to press the button again.', effort: 'days', apply: set({ clientRetries: 0 }) })
   add(k.retries < 2, { id: 'again', group: 'Survive a failure', title: 'Try again twice when a call fails', does: 'Most failures last less than a second.', price: 'More load at the worst moment.', effort: 'a setting', apply: set({ retries: 2 }) })
   add(!k.idempotent && JSON.stringify(p.plan).includes('"effect"'), { id: 'once', group: 'Survive a failure', title: 'Give every action its own number', does: 'If the same number arrives twice, the second one does nothing.', price: 'The other system has to support it, or you keep a list yourself.', effort: 'days', apply: set({ idempotent: true }) })
+  add(!k.checkFirst && !k.idempotent && JSON.stringify(p.plan).includes('"effect"'), { id: 'look', group: 'Survive a failure', title: 'Check before trying again', does: 'When an answer gets lost, it looks up whether the action happened. Only if it did not does it try again. While it cannot find out, it changes nothing.', price: 'One more call at a bad moment. It works even when the other system cannot spot a repeat.', effort: 'days', apply: set({ checkFirst: true }) })
   add(has('external') && !k.defer, { id: 'defer', group: 'Survive a failure', title: 'When a system is down, take it now and finish later', does: 'Reads use the last known copy, marked as old. Changes wait in line.', price: 'Someone may hear “done” before it is. Say “accepted” instead.', effort: 'weeks', apply: set({ defer: true }) })
   const hurt = new Set([...design.faults.filter((f) => f.kind === 'down' || f.kind === 'slow').map((f) => f.part), ...(run ? Object.entries(run.parts).filter(([, x]) => x.failed > 3 && x.turnedAway < x.failed / 2).map(([id]) => id) : [])])
   for (const id of hurt) {
@@ -78,11 +87,12 @@ export function candidates(s: Scenario, p: Pattern, design: Design, a: Assessmen
   const dear = [...a.byPart].filter(([id]) => { const x = a.parts.get(id)!; return x.kind !== 'model' && x.kind !== 'approval' && x.kind !== 'identity' }).sort((x, y) => y[1] - x[1])[0]
   if (dear && dear[1] > a.tech * 0.12) {
     const part = a.parts.get(dear[0])!
-    const others = productsFor(part.kind, design.target, design.base).filter((o) => o.id !== part.product.id)
+    const others = part.options.filter((o) => o.id !== part.product.id)
     const priced = others.map((o) => { const d2 = { ...design, products: { ...design.products, [part.id]: o.id } }; return { o, usd: assess(s, p, d2).byPart.get(part.id) ?? Infinity } }).filter((x) => x.usd < dear[1] * 0.85).sort((x, y) => x.usd - y.usd)[0]
     if (priced) add(true, { id: `swap-${part.id}`, group: 'Spend less', title: `Use ${priced.o.name} for ${part.name}`, does: `${priced.o.blurb} It costs ${usd(priced.usd)} a month here, against ${usd(dear[1])}.`, price: priced.o.open ? 'You run it yourself, so its bad nights are yours.' : 'Moving takes work, and the new one has its own limits.', effort: 'weeks', apply: (d) => ({ ...d, products: { ...d.products, [part.id]: priced.o.id } }) })
   }
   const usual = base.reviewShare
+  add(has('approval') && usual > 0 && k.reviewShare > usual * 1.5, { id: 'review-back', group: 'Make room', title: 'Send people only the cases they can read', does: `From ${pct(k.reviewShare)} of cases back to ${pct(usual)}, chosen by how doubtful they are.`, price: 'Someone has to agree which cases do not need a person.', effort: 'a setting', apply: set({ reviewShare: usual }) })
   add(has('approval') && k.reviewShare > usual * 0.5 && usual > 0, { id: 'less-review', group: 'Spend less', title: 'Send fewer cases to a person', does: `From ${pct(k.reviewShare)} down to ${pct(k.reviewShare * 0.5)}.`, price: 'More mistakes get past.', effort: 'a setting', apply: set({ reviewShare: k.reviewShare * 0.5 }) })
 
   for (const id of design.removed) { const x = p.parts[id]; if (x) add(true, { id: `back-${id}`, group: 'Put a safeguard back', title: `Put ${x.name} back`, does: x.why, price: 'A little more time and money on each request.', effort: 'days', apply: (d) => ({ ...d, removed: d.removed.filter((r) => r !== id) }) }) }

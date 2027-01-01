@@ -11,8 +11,10 @@ import { OnCall } from './pages/oncall.tsx'
 import { Portfolio } from './pages/portfolio.tsx'
 import { ScenarioPage, StoryPage } from './pages/scenario.tsx'
 import { Studio } from './pages/studio.tsx'
-import { go, href, swap, useRoute } from './route.ts'
+import { WorkPage } from './pages/work.tsx'
+import { href, swap, useRoute } from './route.ts'
 import { openCode, scenarioOf, store, useStorageProblem, useImportNotice } from './store.ts'
+import { resume, useLink } from './sync.ts'
 import { host } from './ui.tsx'
 
 declare module 'react' { namespace JSX { interface IntrinsicElements { 'claude-people': object; 'claude-comment': object; 'claude-share': object } } }
@@ -28,10 +30,10 @@ function Top({ page }: { page: string }) {
     <claude-people /><claude-comment /><claude-share /></div></header>
 }
 function Foot() {
-  const [sure, setSure] = useState(false)
+  const link = useLink()
   return <footer className="foot"><div className="band slim"><div><h2>What is real here, and what is not</h2><p>Prices and limits come from the vendors’ own public lists where they publish them. The rest are our assumptions, and each one says so. Loads, times and scores come from a simulation of the system, not from the system. Test your own before you spend money.</p></div>
     <div><h2>Look things up</h2><ul><li><a href={href('library', 'prices')}>Products, prices and limits</a></li><li><a href={href('library', 'method')}>How the numbers are made</a></li><li><a href={href('library', 'frameworks')}>Safeguards and frameworks</a></li></ul></div>
-    <div><h2>Your work</h2><p>It is kept in this browser only.</p>{sure ? <div className="row tight"><button type="button" className="quiet" onClick={() => { store.clear(); setSure(false); go('home') }}>Yes, clear it all</button><button type="button" className="quiet" onClick={() => setSure(false)}>Keep it</button></div> : <button type="button" className="quiet" onClick={() => setSure(true)}>Clear my work</button>}</div></div></footer>
+    <div><h2>Your work</h2><p>{link.kind === 'account' ? 'It is kept privately with your Claude account.' : link.kind === 'file' ? link.state === 'ask' ? `${link.name} is waiting for your permission.` : `It is in step with ${link.name}.` : 'It is kept in this browser only.'}</p><ul><li><a href={href('work')}>{link.kind === 'none' ? 'Take it to another computer' : 'See your work'}</a></li></ul></div></div></footer>
 }
 class Safe extends Component<{ children: ReactNode; at: string }, { broke: boolean; at: string }> {
   override state = { broke: false, at: this.props.at }
@@ -49,10 +51,10 @@ function App() {
   useEffect(() => { if (r.page === 'open') { const id = openCode(r.id); swap(id ? 'lab' : 'home', id ?? '') } }, [r.page, r.id])
   useEffect(() => { document.documentElement.lang = 'en'; const s = r.id ? scenarioOf(r.id) : undefined; if (self === top) document.title = s ? `${s.title} · Rush Hour studio` : 'Rush Hour studio' }, [r])
   const page = r.page === 'scenarios' ? <Catalogue start={r.id} /> : r.page === 'scenario' ? (known ? <ScenarioPage id={r.id} /> : <Lost what="scenario" />) : r.page === 'story' ? (known ? <StoryPage id={r.id} /> : <Lost what="scenario" />) : r.page === 'lab' ? (known ? <LabPage key={r.id} id={r.id} /> : <Lost what="scenario" />)
-    : r.page === 'studio' ? <Studio tab={r.id} /> : r.page === 'oncall' ? <OnCall id={r.id} /> : r.page === 'ideas' ? <Ideas id={r.id} /> : r.page === 'portfolio' ? <Portfolio /> : r.page === 'library' ? <Library tab={r.id} at={r.tab} /> : r.page === 'open' ? <div className="band"><p>Opening the design…</p></div> : <Home />
+    : r.page === 'studio' ? <Studio tab={r.id} /> : r.page === 'oncall' ? <OnCall id={r.id} /> : r.page === 'ideas' ? <Ideas id={r.id} /> : r.page === 'portfolio' ? <Portfolio /> : r.page === 'library' ? <Library tab={r.id} at={r.tab} /> : r.page === 'work' ? <WorkPage /> : r.page === 'open' ? <div className="band"><p>Opening the design…</p></div> : <Home />
   return <><a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus() }}>Skip to the page</a><Top page={r.page} /><Messages /><main id="main" tabIndex={-1}><Safe at={`${r.page}/${r.id}`}>{page}</Safe></main><Foot /></>
 }
-const start = (kept?: unknown) => { if (kept) store.restore(kept); createRoot(document.getElementById('root')!).render(<App />) }
+const start = (kept?: unknown) => { if (kept) store.restore(kept); createRoot(document.getElementById('root')!).render(<App />); void resume() }
 type Hot = { ready?(f: (d: unknown) => void): void; snapshot?(f: () => unknown): void; data?: unknown }
 const hot = (host() as { hot?: Hot } | undefined)?.hot
 // A hosted page can be replaced while someone is using it. This hands their work to the next version.

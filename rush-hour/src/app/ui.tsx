@@ -39,6 +39,11 @@ export function Tabs({ label, tabs, now, onPick }: { label: string; tabs: readon
   const move = (e: React.KeyboardEvent) => { const i = tabs.findIndex((t) => t.id === now), n = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1; if (e.key === 'ArrowLeft' && i === 0) return; const t = tabs[n]; if (t) { e.preventDefault(); onPick(t.id); requestAnimationFrame(() => ref.current?.querySelector<HTMLElement>('[aria-selected=true]')?.focus({ preventScroll: true })) } }
   return <div className="tabs" role="tablist" aria-label={label} ref={ref} onKeyDown={move}>{tabs.map((t) => <button key={t.id} role="tab" id={`tab-${t.id}`} aria-selected={t.id === now} aria-controls="panel" tabIndex={t.id === now ? 0 : -1} onClick={() => onPick(t.id)}>{t.name}{t.mark !== undefined && <b>{t.mark}</b>}</button>)}</div>
 }
+/** A button that opens the file chooser. Folders work on most computers, and on newer phones. */
+export function FilePick({ children, accept, folder, onFiles }: { children: ReactNode; accept?: string; folder?: boolean; onFiles: (l: File[]) => void }) {
+  return <label className="button file quiet">{children}<input type="file" ref={(el) => { el?.toggleAttribute('webkitdirectory', !!folder) }} accept={accept} onChange={(e) => { const l = Array.from(e.target.files ?? []); e.target.value = ''; if (l.length) onFiles(l) }} /></label>
+}
+export const canPickFolder = typeof HTMLInputElement !== 'undefined' && 'webkitdirectory' in HTMLInputElement.prototype
 const AREAS: [Area, string][] = [['us', 'United States'], ['eu', 'Europe']], CLOUDS: [Cloud, string][] = [['aws', 'AWS'], ['azure', 'Azure'], ['gcp', 'Google Cloud']]
 export function Platform({ target, area, base, onChange }: { target: Target; area: Area; base: Cloud; onChange: (t: Target, a: Area, b: Cloud) => void }) {
   return <div className="platform"><Choice label="Platform" value={target} options={Object.entries(TARGETS) as [Target, string][]} onChange={(t) => onChange(t, area, base)} />{target === 'hybrid' && <Pick label="Cloud half" value={base} options={CLOUDS} onChange={(b) => onChange(target, area, b)} />}<Pick label="Region" value={area} options={AREAS} onChange={(a) => onChange(target, a, base)} /></div>
@@ -62,14 +67,16 @@ interface Saver { save(f: { filename: string; data: Data }): Promise<unknown> }
 type Host = { use?(name: string): Promise<unknown> }
 export const host = () => (globalThis as { claude?: Host }).claude
 export const framed = (() => { try { return self !== top } catch { return true } })()
+/** True inside a viewer that saves files and keeps work for the page. A company portal that only shows the page in a frame is not one. */
+export const hosted = framed && typeof host()?.use === 'function'
 /** A hosted frame saves only common kinds of file. The others travel in a zip. */
-export const canSave = (name: string) => !framed || /\.(txt|json|md|csv|zip)$/i.test(name)
+export const canSave = (name: string) => !hosted || /\.(txt|json|md|csv|zip|xlsx|svg|html)$/i.test(name)
 /** Inside a hosted frame the viewer saves the file. Anywhere else the browser does. */
 export function useSaver() {
   const [saver, setSaver] = useState<Saver | null>(null)
   useEffect(() => { let live = true; host()?.use?.('downloads').then((d) => { if (live && d) setSaver(d as Saver) }).catch(() => undefined); return () => { live = false } }, [])
   if (saver) return async (name: string, data: Data) => { await saver.save({ filename: name, data }) }
-  if (framed) return null
+  if (hosted) return null
   return async (name: string, data: Data) => { const url = URL.createObjectURL(new Blob([data], { type: typeof data === 'string' ? 'text/plain;charset=utf-8' : 'application/zip' })); const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000) }
 }
 export function Copy({ text, children = 'Copy' }: { text: string | (() => string); children?: string }) {

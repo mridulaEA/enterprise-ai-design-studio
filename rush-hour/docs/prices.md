@@ -2,10 +2,10 @@
 
 | File | Holds | Read |
 | --- | --- | --- |
-| `data/prices/aws.json` | 51 prices, from the public AWS price files | 1 January 2027 |
-| `data/prices/azure.json` | 52 prices, from the Azure retail price service | 1 January 2027 |
+| `data/prices/aws.json` | 65 prices, from the public AWS price files | 1 January 2027 |
+| `data/prices/azure.json` | 67 prices, from the Azure retail price service, one-month and one-year reservations included | 1 January 2027 |
 | `data/prices/gcp.json` | Google Cloud prices, copied by hand from the pricing pages | 1 January 2027 |
-| `data/prices/models.json` | Model prices, allowances and regional prices, copied by hand | 1 January 2027 |
+| `data/prices/models.json` | Model prices, allowances, regional prices and the size of a reserved unit, copied by hand | 1 January 2027 |
 
 All are list prices before any discount, for US East and Central Europe. Where a vendor lists no European price, the American one is used and the page says so.
 
@@ -17,7 +17,7 @@ npm run prices:refresh -- aws    # one of them
 npm run validate                 # says when a file is more than 90 days old
 ```
 
-The script matches each price by its exact usage type. If a vendor renames one, it says which price was not found and keeps the old figure. Google Cloud and the model vendors publish no open price file, so open the pages named in those two files and change them by hand, with the new date in `readOn`.
+The script matches each price by its exact usage type. If a vendor renames one, it says which price was not found and keeps the old figure. When a vendor asks it to slow down, it waits and tries again. Google Cloud and the model vendors publish no open price file, so open the pages named in those two files and change them by hand, with the new date in `readOn`.
 
 ## How a price becomes a bill
 

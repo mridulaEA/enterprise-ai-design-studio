@@ -6,7 +6,6 @@ import {
   definition,
   encodeCode,
   parseDesign,
-  readReplay,
   snapshot,
   type Definition,
   type Replay,
@@ -14,6 +13,7 @@ import {
 import type { Area, Cloud, Design, Pattern, Scenario, Target } from '../engine/types.ts'
 import { patternById } from '../library/patterns.ts'
 import { scenarioById } from '../library/scenarios.ts'
+import { join, newest, readMine, readSlot, split, type Work } from './carry.ts'
 
 export interface Facts {
   okRate: number
@@ -27,11 +27,17 @@ export interface Saved extends Replay {
   name: string
   facts: Facts
 }
+/** Everything a person has done with one scenario, and when they last touched it. */
 export interface Slot extends Replay {
+  at?: number
   saved: Saved[]
   done: string[]
 }
-export type Mine = Definition
+/** A system someone made, and when. */
+export interface Mine extends Definition {
+  at?: number
+}
+export type Theme = 'auto' | 'light' | 'dark'
 export interface Unit {
   id: string
   name: string
@@ -51,6 +57,12 @@ export interface State {
   seen: string[]
   units: Unit[]
   list: boolean
+  theme: Theme
+  /** When the path, the portfolio or the answers last changed, and what was deleted when.
+   * Both are needed to put two devices together. */
+  at: number
+  gone: Record<string, number>
+  cleared: number
 }
 const KEY = 'rush-hour:1'
 const FIRST: State = {
@@ -64,6 +76,10 @@ const FIRST: State = {
   drills: {},
   seen: [],
   list: false,
+  theme: 'auto',
+  at: 0,
+  gone: {},
+  cleared: 0,
   units: [
     {
       id: 'retail',
@@ -131,53 +147,31 @@ function repair(value: unknown): State {
     !['us', 'eu'].includes(s.area)
   )
     throw Error('Invalid platform')
+  const bad = () => {
+    damaged = true
+  }
   for (const [id, m] of Object.entries(s.mine ?? {})) {
-    try {
-      const clean = definition(m)
-      if (clean.scenario.id !== id) throw Error()
-      mine[id] = clean
-    } catch {
-      damaged = true
-    }
+    const clean = readMine(m, id)
+    if (clean) mine[id] = clean
+    else bad()
   }
   for (const [id, slot] of Object.entries(s.slots ?? {})) {
-    try {
-      const sc = scenarioById.get(id) ?? mine[id]?.scenario
-      const p = mine[id]?.pattern ?? (sc && patternById.get(sc.pattern))
-      if (!sc || !p || !slot.design) throw Error()
-      const def = { scenario: sc, pattern: p }
-      const restore = (x: Partial<Replay>) =>
-        readReplay({ ...defaults, terms: {}, declared: [], shape: 'steady', ...x }, def, true)
-      const saved: Saved[] = []
-      for (const v of slot.saved ?? []) {
-        try {
-          if (
-            typeof v.name !== 'string' ||
-            typeof v.id !== 'string' ||
-            !v.facts ||
-            ![v.facts.okRate, v.facts.p95, v.facts.tech, v.facts.score].every(Number.isFinite)
-          )
-            throw Error()
-          saved.push({
-            ...restore(v),
-            name: v.name,
-            id: v.id,
-            facts: { ...v.facts, breaksAt: v.facts.breaksAt ?? Infinity },
-          })
-        } catch {
-          damaged = true
-        }
-      }
-      slots[id] = {
-        ...restore(slot),
-        saved,
-        done: Array.isArray(slot.done) ? slot.done.filter((x) => typeof x === 'string') : [],
-      }
-    } catch {
-      damaged = true
-    }
+    const sc = scenarioById.get(id) ?? mine[id]?.scenario
+    const p = mine[id]?.pattern ?? (sc && patternById.get(sc.pattern))
+    const clean = sc && p && readSlot(slot, { scenario: sc, pattern: p }, bad)
+    if (clean) slots[id] = clean
+    else bad()
   }
-  return { ...s, mine, slots }
+  const time = (x: unknown) => (typeof x === 'number' && x > 0 ? x : 0)
+  return {
+    ...s,
+    mine,
+    slots,
+    theme: s.theme === 'light' || s.theme === 'dark' ? s.theme : 'auto',
+    at: time(s.at),
+    cleared: time(s.cleared),
+    gone: Object.fromEntries(Object.entries(s.gone ?? {}).filter(([, at]) => time(at))),
+  }
 }
 
 let damaged = false
@@ -235,7 +229,7 @@ export function mergeState(before: State, local: State, disk: State): State {
     }
     Object.assign(merged, { [key]: next })
   }
-  for (const key of ['path', 'units', 'list', 'base', 'area', 'target'] as const) {
+  for (const key of ['path', 'units', 'list', 'base', 'area', 'target', 'theme'] as const) {
     if (equal(before[key], local[key])) continue
     if (
       (key === 'path' || key === 'units') &&
@@ -246,6 +240,17 @@ export function mergeState(before: State, local: State, disk: State): State {
     Object.assign(merged, { [key]: local[key] })
   }
   if (!equal(before.seen, local.seen)) merged.seen = [...new Set([...disk.seen, ...local.seen])]
+  merged.at = Math.max(disk.at, local.at)
+  merged.cleared = Math.max(disk.cleared, local.cleared)
+  merged.gone = { ...disk.gone }
+  for (const id of new Set([...Object.keys(before.gone), ...Object.keys(local.gone)])) {
+    if (before.gone[id] === local.gone[id]) continue
+    // The later of two deletions counts. One that was undone here goes, unless another tab deleted it again.
+    const theirs = disk.gone[id] === before.gone[id] ? 0 : (disk.gone[id] ?? 0)
+    const at = Math.max(local.gone[id] ?? 0, theirs)
+    if (at) merged.gone[id] = at
+    else delete merged.gone[id]
+  }
   // Do not resurrect a deleted custom scenario by writing its slot alone.
   for (const id of Object.keys(merged.slots))
     if (id.startsWith('mine-') && !merged.mine[id]) throw Error(conflict)
@@ -271,18 +276,38 @@ function save() {
   }
   if (was !== problem) notify()
 }
+function soon() {
+  clearTimeout(timer)
+  // Use a cross-tab lock where available for the read/merge/write sequence.
+  timer = setTimeout(() => {
+    if (typeof window !== 'undefined' && navigator.locks) {
+      void navigator.locks.request(KEY, save).catch(save)
+    } else save()
+  }, 250)
+}
 export const store = {
   get: () => state,
   set(change: Partial<State> | ((s: State) => Partial<State>)) {
-    state = { ...state, ...(typeof change === 'function' ? change(state) : change) }
+    const c = typeof change === 'function' ? change(state) : change
+    state = { ...state, ...c, ...('path' in c || 'units' in c || 'drills' in c ? { at: Date.now() } : {}) }
     notify()
-    clearTimeout(timer)
-    // Use a cross-tab lock where available for the read/merge/write sequence.
-    timer = setTimeout(() => {
-      if (typeof window !== 'undefined' && navigator.locks) {
-        void navigator.locks.request(KEY, save).catch(save)
-      } else save()
-    }, 250)
+    soon()
+  },
+  /** What this browser holds, as entries that can travel. */
+  work: () => split(state),
+  /** Brings in work from a file, another device or an account. The newer copy of each system stays. */
+  take(w: Work) {
+    const was = state.slots
+    state = join(state, newest(split(state), w))
+    for (const id of [...past.keys()]) if (!equal(was[id], state.slots[id])) past.delete(id)
+    notify()
+    soon()
+  },
+  watch(f: () => void) {
+    listeners.add(f)
+    return () => {
+      listeners.delete(f)
+    }
   },
   restore(value: unknown) {
     try {
@@ -293,17 +318,26 @@ export const store = {
       notify()
     }
   },
-  clear() {
+  /** Starts from nothing. When work is kept in step with another place, that place has to hear what was removed. */
+  clear(linked = false) {
     clearTimeout(timer)
+    const now = Date.now(),
+      ids = [...Object.keys(state.gone), ...Object.keys(state.slots), ...Object.keys(state.mine)]
+    const next: State = {
+      ...FIRST,
+      theme: state.theme,
+      ...(linked ? { at: now, cleared: now, gone: Object.fromEntries(ids.map((id) => [id, now])) } : {}),
+    }
     try {
-      localStorage.removeItem(KEY)
+      if (linked || next.theme !== 'auto') localStorage.setItem(KEY, JSON.stringify(next))
+      else localStorage.removeItem(KEY)
       problem = ''
       damaged = false
     } catch {
       problem = 'Browser storage could not be cleared.'
     }
     notice = ''
-    baseState = state = FIRST
+    baseState = state = next
     past.clear()
     untouched.clear()
     notify()
@@ -361,7 +395,7 @@ export function setSlot(id: string, change: Partial<Slot> | ((s: Slot) => Partia
     lastKey = group
     lastAt = t
   }
-  store.set((s) => ({ slots: { ...s.slots, [id]: { ...now, ...next } } }))
+  store.set((s) => ({ slots: { ...s.slots, [id]: { ...now, ...next, at: Date.now() } } }))
 }
 export function setDesign(id: string, change: (d: Design) => Design, key = '') {
   setSlot(id, { design: change(slotOf(id).design) }, key)
@@ -375,7 +409,12 @@ export function undo(id: string) {
   if (!v) return
   lastKey = ''
   const { target, area, base } = v.design
-  store.set((s) => ({ target, area, base, slots: { ...s.slots, [id]: { ...slotOf(id), ...v } } }))
+  store.set((s) => ({
+    target,
+    area,
+    base,
+    slots: { ...s.slots, [id]: { ...slotOf(id), ...v, at: Date.now() } },
+  }))
 }
 export function startAgain(id: string, plain = false) {
   const s = scenarioOf(id)!,
@@ -391,12 +430,38 @@ export function startAgain(id: string, plain = false) {
 export const choosePlatform = (target: Target, area: Area = state.area, base: Cloud = state.base) =>
   store.set({ target, area, base })
 export const designCode = (id: string) => encodeCode(slotOf(id))
+
+/** Keeps a system someone made, under a name of its own. It is checked like one that came from outside. */
+export function addMine(
+  scenario: Scenario,
+  more: Pick<Definition, 'drawing' | 'from' | 'asks'> = {},
+  removed: string[] = [],
+): string | null {
+  const id = 'mine-' + Date.now().toString(36)
+  try {
+    const mine = definition({ ...more, scenario: { ...scenario, id } })
+    store.set((s) => ({ mine: { ...s.mine, [id]: { ...mine, at: Date.now() } } }))
+  } catch {
+    notice = 'Check the drawing, request volume, timing and text. This system exceeds the supported limits.'
+    notify()
+    return null
+  }
+  if (removed.length) setSlot(id, { design: { ...slotOf(id).design, removed } })
+  return id
+}
+export const dropMine = (id: string) =>
+  store.set((s) => {
+    const { [id]: _, ...mine } = s.mine,
+      { [id]: __, ...slots } = s.slots
+    return { mine, slots, gone: { ...s.gone, [id]: Date.now() } }
+  })
 export function openCode(code: string): string | null {
   try {
     const t = code.trim()
-    const { scenario, pattern, drawing, replay, warning } = t.startsWith('{')
+    const { replay, warning, ...opened } = t.startsWith('{')
       ? parseDesign(t)
       : decodeCode(t.replace(/^.*#?open--/, ''))
+    const { scenario, pattern, drawing } = opened
     let id = scenario.id
     if (!scenarioById.has(id)) {
       // Import as a copy when the same ID already exists, never overwrite the saved drawing.
@@ -405,10 +470,11 @@ export function openCode(code: string): string | null {
           id =
             'mine-' + Array.from(crypto.getRandomValues(new Uint32Array(3)), (v) => v.toString(36)).join('')
         } while (state.mine[id])
-      const custom = {
+      const custom: Mine = {
+        ...opened,
+        at: Date.now(),
         scenario: { ...scenario, id },
         pattern: drawing ? { ...pattern, id } : pattern,
-        ...(drawing ? { drawing } : {}),
       }
       store.set((s) => ({ mine: { ...s.mine, [id]: custom } }))
     }
@@ -421,3 +487,16 @@ export function openCode(code: string): string | null {
     return null
   }
 }
+
+/** A hosted page is told by its viewer whether to be light or dark. Anywhere else, the person may choose. */
+export function dress() {
+  const root = document.documentElement
+  if (state.theme !== 'auto') {
+    root.dataset.theme = state.theme
+    root.dataset.own = '1'
+  } else if (root.dataset.own) {
+    delete root.dataset.theme
+    delete root.dataset.own
+  }
+}
+if (typeof document !== 'undefined') dress()

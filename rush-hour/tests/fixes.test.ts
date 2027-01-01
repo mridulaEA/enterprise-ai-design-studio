@@ -4,6 +4,7 @@ import { candidates, findLimit, findPlan, findSavings, finish, judge, qualityPla
 import { assess, newDesign } from '../src/engine/model.ts'
 import { challengesFor, type State } from '../src/engine/challenges.ts'
 import { meets } from '../src/engine/simulate.ts'
+import { broken, outcome } from '../src/engine/oncall.ts'
 import { drills } from '../src/library/drills.ts'
 import { scenarios } from '../src/library/scenarios.ts'
 import { evidence, of, plain, run } from './helpers.ts'
@@ -34,15 +35,17 @@ describe('challenges', () => {
     const state = (d: State['design'], shape: State['run'] extends infer R ? R extends { shape: infer S } ? S : never : never): State => ({ design: d, ...evidence(id, d, new Set(), { shape }) })
     for (const c of list) expect(c.check(state(c.opens?.design ?? plain(id), c.opens?.shape ?? 'steady')).done, c.id).toBe(false)
     const keep = Object.keys(p.parts).filter((k) => ['vector', 'external', 'db', 'stream'].includes(p.parts[k]!.kind)), ways = [{ quotaStep: 2, serverStep: 1, capStep: 2, spare: true, breaker: true, idempotent: true }, { quotaStep: 3, serverStep: 2, capStep: 3, spare: true, idempotent: true, cacheHit: 0.3, trim: 0.25, routes: 2, warm: 1.5, retries: 3 }, { quotaStep: 3, serverStep: 2, capStep: 3, spare: true, breaker: true, idempotent: true, cacheHit: 0.3, trim: 0.25, routes: 2, warm: 1.5, outputCap: 250, standby: keep }]
-    for (const c of list.filter((x) => x.id === 'rush' || x.id === 'brief')) expect(ways.some((w) => c.check(state({ ...c.opens!.design, removed: [], knobs: { ...c.opens!.design.knobs, ...w } }, 'steady')).done), c.id).toBe(true)
+    // A limit that cannot be raised is left by choosing another product, as the Fix page offers.
+    const roomy = (d: State['design']) => candidates(s, p, d, assess(s, p, d)).filter((f) => f.id.startsWith('room-')).reduce((x, f) => f.apply(x), d)
+    for (const c of list.filter((x) => x.id === 'rush' || x.id === 'brief')) expect(ways.some((w) => { const d = { ...c.opens!.design, removed: [], knobs: { ...c.opens!.design.knobs, ...w } }; return c.check(state(d, 'steady')).done || c.check(state(roomy(d), 'steady')).done }), c.id).toBe(true)
   })
 })
 describe('on call', () => {
-  it.each(drills.map((d) => [d.id, d] as const))('%s is broken when the phone rings, and its first fix works', (_, d) => {
-    const { s, p } = of(d.scenario), base = newDesign(s, p, d.target, 'us', 'aws', true), set = { ...base, load: d.set.load ?? 1, removed: d.set.removed ?? [], faults: d.set.faults ?? [], knobs: { ...base.knobs, ...d.set.knobs } }, o = { shape: d.set.shape ?? 'steady', requests: 1200 } as const
-    const r = run(s.id, set, o), list = candidates(s, p, set, assess(s, p, set), r), wrong = (x: typeof r, y: typeof set) => d.also === 'duplicates' ? x.duplicates > 0 : d.also === 'loops' ? y.knobs.stepCap === 0 : d.also === 'safeguard' ? y.removed.length > 0 : !meets(x, s)
-    expect(wrong(r, set)).toBe(true)
-    const f = list.find((x) => x.id === d.fixes[0]); expect(f, d.fixes[0]).toBeDefined(); const fixed = f!.apply(set), again = run(s.id, fixed, o)
-    if (d.also === 'safeguard') expect(fixed.removed.length).toBeLessThan(set.removed.length); else expect(wrong(again, fixed)).toBe(false)
+  it.each(drills.map((d) => [d.id, d] as const))('%s is broken when the phone rings, and only some changes help', (_, d) => {
+    const { s, p } = of(d.scenario), set = broken(d), before = run(s.id, set, { shape: d.set.shape ?? 'steady', requests: 1500 }), list = candidates(s, p, set, assess(s, p, set), before), fixes = d.fixes.map((id) => { const f = list.find((x) => x.id === id); expect(f, id).toBeDefined(); return f! })
+    expect(outcome(d, set, before.duplicates).fixed, 'nothing done').toBe(false)
+    expect(outcome(d, fixes[0]!.apply(set), before.duplicates).fixed, fixes[0]!.title).toBe(true)
+    const others = fixes.slice(1).map((f) => outcome(d, f.apply(set), before.duplicates).fixed); expect(others.filter((x) => !x).length, others.join()).toBeGreaterThanOrEqual(2)
+    expect(d.causes.filter((c) => c.right)).toHaveLength(1)
   })
 })

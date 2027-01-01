@@ -15,10 +15,14 @@ import { fileURLToPath } from 'node:url'
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'data', 'prices')
 const today = new Date().toISOString().slice(0, 10)
 const only = process.argv[2]
-const json = async (url) => {
-  const r = await fetch(url, { signal: AbortSignal.timeout(120_000) })
-  if (!r.ok) throw new Error(`${r.status} for ${url}`)
-  return r.json()
+/** Both vendors turn callers away when they ask too fast. Wait as long as they say, then ask again. */
+const json = async (url, tries = 6) => {
+  for (let i = 1; ; i++) {
+    const r = await fetch(url, { signal: AbortSignal.timeout(120_000) })
+    if (r.ok) return r.json()
+    if (i >= tries || ![429, 500, 502, 503].includes(r.status)) throw new Error(`${r.status} for ${url}`)
+    await new Promise((go) => setTimeout(go, (Number(r.headers.get('retry-after')) || 5 * 2 ** (i - 1)) * 1000))
+  }
 }
 
 /** The page a person can read for each price. The numbers themselves come from the price files. */
@@ -48,7 +52,10 @@ const AWS_PAGE = {
   'AWSQueueService': 'sqs/pricing',
   'AmazonPolly': 'polly/pricing',
   'AmazonElastiCache': 'elasticache/pricing',
-  'AmazonBedrockFoundationModels': 'bedrock/pricing'
+  'AmazonBedrockFoundationModels': 'bedrock/pricing',
+  'AmazonBedrockAgentCore': 'bedrock/agentcore/pricing',
+  'AmazonVPC': 'privatelink/pricing',
+  'AmazonSES': 'ses/pricing'
 }
 const AZURE_PAGE = {
   'Azure OpenAI GPT6': 'azure-openai',
@@ -74,7 +81,14 @@ const AZURE_PAGE = {
   'Azure Database for PostgreSQL Flexible Server General Purpose Ddsv5 Series Compute': 'postgresql/flexible-server',
   'Azure Managed Redis - Balanced': 'managed-redis',
   'Content Safety': 'content-safety',
-  'Azure Synapse Analytics Serverless SQL Pool': 'synapse-analytics'
+  'Azure Synapse Analytics Serverless SQL Pool': 'synapse-analytics',
+  'Azure OpenAI Media': 'azure-openai',
+  'Azure AI Foundry Provisioned Throughput Reservation': 'azure-openai',
+  'Virtual Network Private Link': 'private-link',
+  'Foundry Agents': 'foundry-agent-service',
+  'Azure App Testing': 'app-testing',
+  'Virtual Machines NDsrGB200NDRv6 Series': 'virtual-machines/linux',
+  'Email': 'communication-services'
 }
 
 /* ---------------------------------- AWS ---------------------------------- */
@@ -131,6 +145,20 @@ const AWS = [
   ['pg_h', 'AmazonRDS', 'InstanceUsage:db.m7g.large', 'RDS PostgreSQL, db.m7g.large', 'instance-hour', (a) => a.databaseEngine === 'PostgreSQL' && a.deploymentOption === 'Single-AZ'],
   ['neptune_ncu_h', 'AmazonNeptune', 'Neptune:ServerlessUsage', 'Neptune Serverless capacity unit', 'NCU-hour'],
   ['iot_msg', 'AWSIoT', /^(Messages|.*-Messages|StandardMessages.*)$/, 'IoT Core message', 'message'],
+  ['endpoint_b200_h', 'AmazonSageMaker', 'Host:ml.p6-b200.48xlarge', 'SageMaker endpoint, ml.p6-b200.48xlarge with 8 B200 GPUs', 'instance-hour'],
+  ['link_h', 'AmazonVPC', 'VpcEndpoint-Hours', 'PrivateLink endpoint in one zone', 'endpoint-hour'],
+  ['link_gb', 'AmazonVPC', 'VpcEndpoint-Bytes', 'PrivateLink data', 'GB'],
+  ['image', 'AmazonBedrock', 'NovaCanvas-T2I-1024-Standard', 'Nova Canvas picture, 1024 pixels', 'picture'],
+  ['video_s', 'AmazonBedrock', 'NovaReel-T2V-Medfps-HDRes', 'Nova Reel video', 'second of video'],
+  ['tune_1k', 'AmazonBedrock', 'Nova2.0Lite-Customization-Training', 'Tuning Nova 2 Lite', '1,000 training tokens'],
+  ['tune_keep', 'AmazonBedrock', 'Nova2.0Lite-Customization-Storage', 'Keeping a tuned model', 'model-month'],
+  ['browser_vcpu_h', 'AmazonBedrockAgentCore', 'BrowserTool:Consumption-based:vCPU', 'AgentCore browser, processor', 'vCPU-hour'],
+  ['browser_gb_h', 'AmazonBedrockAgentCore', 'BrowserTool:Consumption-based:Memory', 'AgentCore browser, memory', 'GB-hour'],
+  ['code_vcpu_h', 'AmazonBedrockAgentCore', 'CodeInterpreter:Consumption-based:vCPU', 'AgentCore code sandbox, processor', 'vCPU-hour'],
+  ['code_gb_h', 'AmazonBedrockAgentCore', 'CodeInterpreter:Consumption-based:Memory', 'AgentCore code sandbox, memory', 'GB-hour'],
+  ['tool_call', 'AmazonBedrockAgentCore', 'Gateway:Consumption-based:API-Invocations', 'AgentCore tool gateway', 'call'],
+  ['policy_call', 'AmazonBedrockAgentCore', 'Policy:Consumption-based:Authorization-API-Invocations', 'AgentCore policy check', 'check'],
+  ['email', 'AmazonSES', 'Recipients', 'Email sent', 'email'],
 ]
 const AWS_REGION = { us: ['us-east-1', 'USE1'], eu: ['eu-central-1', 'EUC1'] }
 
@@ -208,13 +236,33 @@ const AZ = [
     [`${id}_out_dz`, "contains(productName,'OpenAI GPT6')", `${m} Opt Std DZ 1M Tokens`, `${n} output, data zone`, 'million tokens', 1],
   ]),
 ]
+AZ.push(
+  ['link_h', "productName eq 'Virtual Network Private Link' and armRegionName eq 'Global'", 'Standard Private Endpoint', 'Private endpoint', 'endpoint-hour', 1],
+  ['link_gb', "productName eq 'Virtual Network Private Link' and armRegionName eq 'Global'", 'Standard Data Processed - Ingress', 'Private endpoint data', 'GB', 1],
+  ['stt_batch_h', "productName eq 'Azure Speech'", 'S1 Speech to Text Batch', 'Speech to text, recordings', 'audio-hour', 1],
+  ['image_out_m', "productName eq 'Azure OpenAI Media'", 'Image-2.6-flare img opt Gl 1M Tokens', 'GPT Image 2.6, picture tokens', 'million tokens', 1],
+  ['video_s', "productName eq 'Azure OpenAI Media'", 'Sora 2 glbl Second', 'Sora 2 video', 'second of video', 1],
+  ['tune_1k', "contains(productName,'OpenAI')", 'gpt-4.1-mini FT Training global Tokens', 'Tuning GPT-4.1 mini', '1,000 training tokens', 1],
+  ['tuned_host_h', "contains(productName,'OpenAI')", 'gpt-4.1-mini-ft hosting global Unit', 'Hosting a tuned GPT-4.1 mini', 'hour', 1],
+  ['ptu_h', "contains(productName,'OpenAI')", 'Provisioned Managed Global Unit', 'Provisioned throughput unit, global, no commitment', 'PTU-hour', 1],
+  ['agent_vcpu_h', "productName eq 'Foundry Agents'", 'Hosted vCPU Usage', 'Foundry hosted agent, processor', 'vCPU-hour', 1],
+  ['agent_gb_h', "productName eq 'Foundry Agents'", 'Hosted Memory Usage', 'Foundry hosted agent, memory', 'GB-hour', 1],
+  ['gb200_h', "armSkuName eq 'Standard_ND128isr_NDR_GB200_v6'", 'ND128isrNDRGB200v6', 'ND128isr GB200 v6, four Blackwell GPUs', 'VM-hour', 1, (i) => !/Windows/.test(i.productName)],
+  ['browser_min', "productName eq 'Azure App Testing'", 'Playwright Linux Test Minutes', 'Playwright Workspaces cloud browser', 'browser-minute', 1],
+  ['email', "productName eq 'Email'", 'Basic Sent Email', 'Email sent', 'email', 1],
+)
+// Prices that come with a commitment are listed for the whole term, so they are divided back to one month.
+const AZ_TERM = [
+  ['ptu_month', "productName eq 'Azure AI Foundry Provisioned Throughput Reservation'", 'Provisioned Managed Global Unit', '1 Month', 1, 'Provisioned throughput unit, global, one-month reservation'],
+  ['ptu_year', "productName eq 'Azure AI Foundry Provisioned Throughput Reservation'", 'Provisioned Managed Global Unit', '1 Year', 12, 'Provisioned throughput unit, global, one-year reservation'],
+]
 const AZ_REGION = { us: 'eastus', eu: 'westeurope' }
 
 async function azure() {
   const items = {}
   const filters = [...new Set(AZ.map((x) => x[1]))]
-  const get = async (filter, region) => {
-    let url = 'https://prices.azure.com/api/retail/prices?$filter=' + encodeURIComponent(`${filter} and armRegionName eq '${region}' and priceType eq 'Consumption'`)
+  const get = async (filter, region, kind = 'Consumption') => {
+    let url = 'https://prices.azure.com/api/retail/prices?$filter=' + encodeURIComponent(`${filter}${filter.includes('armRegionName') ? '' : ` and armRegionName eq '${region}'`} and priceType eq '${kind}'`)
     const out = []
     while (url && out.length < 4000) { const page = await json(url); out.push(...page.Items); url = page.NextPageLink }
     return out
@@ -232,8 +280,14 @@ async function azure() {
         }
       }))
     }
+    for (const [id, filter, meter, term, months, what] of AZ_TERM) {
+      const hit = (await get(filter, region, 'Reservation')).find((i) => i.meterName === meter && i.reservationTerm === term)
+      if (!hit) continue
+      items[id] ??= { what, per: 'PTU-month', source: `https://azure.microsoft.com/en-us/pricing/details/${AZURE_PAGE[hit.productName]}/`, file: hit.productName }
+      items[id][area] = Number((hit.retailPrice / months).toPrecision(8))
+    }
   }
-  return { vendor: 'Azure', readOn: today, method: 'Azure Retail Prices service', regions: AZ_REGION, missing: AZ.map((x) => x[0]).filter((id) => !items[id]), items }
+  return { vendor: 'Azure', readOn: today, method: 'Azure Retail Prices service', regions: AZ_REGION, missing: [...AZ, ...AZ_TERM].map((x) => x[0]).filter((id) => !items[id]), items }
 }
 
 for (const [name, fn] of Object.entries({ aws, azure })) {

@@ -17,18 +17,18 @@ It is a first reading to take to your lawyers. It is not legal advice, and dates
 
 ## Controls
 
-There are 37. Each has a reason, a weight and its place in NIST AI RMF, ISO/IEC 42001 Annex A, the OWASP lists for language models (2025) and agents (2026), and the Act or GDPR where one applies.
+There are 43. Each has a reason, a weight and its place in NIST AI RMF, ISO/IEC 42001 Annex A, the OWASP lists for language models (2025) and agents (2026), and the Act or GDPR where one applies.
 
 A control is one of two kinds:
 
 - **Read from the design.** Taking out the guardrails fails the control at once. So does raising retries without numbering actions.
 - **Only you can confirm.** A named owner, a practised bad day, a contract. You tick it, and the register records that it was declared and not measured.
 
-Only the controls that fit the scenario are shown, so a camera on a factory line is not asked about chat.
+Only the controls that fit the scenario are shown, so a camera on a factory line is not asked about chat. An agent that may change things is asked how each change is taken back, whether anyone can approve their own request, and what happens when the words in front of it came from a stranger.
 
 ## Practice attacks
 
-Seventeen attacks meet the layers of the design one after another. Each layer that is present stops a share, and what is left decides between *Stopped*, *Slowed* and *Gets through*. The shares are our judgement. They are printed beside each layer so that you can argue with them.
+Eighteen attacks meet the layers of the design one after another. Each layer that is present stops a share, and what is left decides between *Stopped*, *Slowed* and *Gets through*. The shares are our judgement. They are printed beside each layer so that you can argue with them.
 
 ## The review board
 
@@ -36,4 +36,4 @@ Nine roles look at the same evidence, and each has its own rules. A point says w
 
 ## Documents for an audit
 
-The *Safeguards register* lists each control with its evidence and clauses. The *Agent bill of materials* lists models, tools, data and rights, with findings also in SARIF for code-scanning tools. The *Design pack* puts everything in one document with the votes.
+The *Safeguards register* lists each control with its evidence and clauses. The *Agent bill of materials* lists models, tools, data and rights, with findings also in SARIF for code-scanning tools. The *Design pack* puts everything in one document with the votes. For a system that began as a brief, *Requirements, answered* lists each demand with its page and the part that answers it. The data-flow diagram marks every line that crosses from one owner to another.

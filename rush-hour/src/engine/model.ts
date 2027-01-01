@@ -1,34 +1,35 @@
 import { products as catalogue, productById } from '../catalog/products.ts'
-import { modelRows } from '../catalog/prices.ts'
+import { aw, az, gc, modelRows } from '../catalog/prices.ts'
 import { evaluate, explain, type Vars } from './formula.ts'
 import { waiting } from './queueing.ts'
-import type { Area, Call, Cloud, Design, Kind, Knobs, Num, PartSpec, Pattern, Product, Scenario, Target, Tier, Workload } from './types.ts'
+import type { Area, Call, Cloud, Design, Kind, Knobs, Num, PartSpec, Pattern, Price, Product, Scenario, Target, Tier, Workload } from './types.ts'
 
 export const HOURS = 730
 export const BASE: Workload = {
   perDay: 10000, hours: 10, peak: 3, users: 2000, tin: 1800, tcached: 1500, tout: 350, helperIn: 600, helperOut: 60,
   steps: 1, toolsPerStep: 1, pages: 3, minutes: 3, chars: 260, kb: 4, gb: 60, hitRate: 0, actRate: 0.3, reviewRate: 0.05, reviewMin: 4,
-  corpus: 400000, changes: 3000, gpuHours: 20, scanGb: 12, devices: 0, daysPerMonth: 30,
+  corpus: 400000, changes: 3000, gpuHours: 20, scanGb: 12, devices: 0, trainM: 20, clip: 6, daysPerMonth: 30,
 }
 /** In a hybrid design these parts stay in your own data centre. The rest run in the chosen cloud. */
 const AT_HOME = new Set<Kind>(['vector', 'db', 'files', 'graph', 'warehouse', 'external', 'approval', 'policy', 'secrets', 'stream', 'tools', 'edgebox', 'identity'])
 
 export const WORDS: Record<string, string> = {
   calls: 'calls', peak: 'calls a second', units: 'running on average', hours: 'hours', in: 'new tokens', cached: 'repeated tokens', out: 'output tokens', text: 'tokens checked',
-  users: 'people', gb: 'GB', kb: 'KB', pages: 'pages', minutes: 'minutes', chars: 'characters', reviewMin: 'minutes each', days: 'days', gpuHours: 'GPU hours', scanGb: 'GB read', devices: 'devices',
+  users: 'people', gb: 'GB', kb: 'KB', pages: 'pages', minutes: 'minutes', chars: 'characters', reviewMin: 'minutes each', days: 'days', gpuHours: 'GPU hours', scanGb: 'GB read', devices: 'devices', trainM: 'million tokens of examples', clip: 'seconds of film',
 }
 
 /** Patterns whose agents work in steps. */
 const LOOPS = (calls: Call[]): boolean => calls.some((c) => c.repeat !== undefined || (c.inside ? LOOPS(c.inside) : false))
-export const hasLoop = (p: Pattern) => LOOPS(p.plan)
+export const hasLoop = (p: Pattern) => !p.steady && LOOPS(p.plan)
 
 export function defaultKnobs(s: Scenario, p: Pattern): Knobs {
   const steps = s.load.steps ?? p.defaults.steps ?? BASE.steps
   return {
-    tier: s.tier ?? 'small', helperTier: 'small', routes: 1, spare: false, quotaStep: 0, serverStep: 0, capStep: 0,
+    tier: s.tier ?? 'small', helperTier: p.id === 'tuned' ? 'large' : 'small', routes: 1, spare: false, quotaStep: 0, serverStep: 0, capStep: 0,
     cacheHit: 0, promptCache: 0.7, batchShare: 0, smallShare: 0, trim: 0, stepCap: hasLoop(p) ? steps * 2 + 1 : 0, outputCap: 0,
     retries: 2, giveUp: 6, timeoutS: Math.max(p.id === 'score' || p.id === 'recs' ? 0.25 : 3, +(s.slo.p95 * 3).toPrecision(2)), breaker: false, idempotent: false, clientRetries: 0,
     warm: 0, arm: false, commit: 0, tuning: 0, standby: [], defer: false, reviewShare: s.load.reviewRate ?? p.defaults.reviewRate ?? BASE.reviewRate, regional: false,
+    reserve: 0, spill: true, links: false, checkFirst: false,
   }
 }
 /** `plain` skips the scenario's opening problem, and gives the design as it runs on a good day. */
@@ -50,6 +51,18 @@ export interface Part {
   tokens?: Ladder; caps: Ladder[]; servers?: Ladder
   /** Model destinations after product overrides and routing. */
   destinations?: Destination[]
+  booked?: Booked
+}
+/** Model capacity bought in advance: how much, what it costs, and how much of the month it is really used. */
+export interface Booked {
+  units: number; unit: string; basis: 'vendor' | 'assumption'; source?: string
+  /** Calls it can carry in a minute, and the share of today's busiest minute that is. */
+  calls: number; level: number
+  /** Share of the month's work it carries, and how busy it is over all the hours you pay for. */
+  carries: number; busy: number
+  price: number; usd: number
+  /** What the same tokens would cost one at a time, and how busy it would have to be to cost no more. */
+  instead: number; even: number; evenLong: number; longer: string
 }
 export interface Destination { product: Product; share: number; ms: number; allowance?: Ladder }
 /** A limit and where it can go next. `first` is what a new account gets; `now` is what this design has. */
@@ -83,9 +96,12 @@ export const productsFor = (kind: Kind, target: Target, base: Cloud): Product[] 
 const isModel = (k: Kind) => k === 'model'
 function choose(spec: PartSpec, design: Design, scenario: Scenario, options: Product[], tier: Tier): Product {
   if (isModel(spec.kind)) {
-    const wantOwn = scenario.pattern === 'private'
-    return options.find((p) => p.model!.tier === tier && !!p.model!.selfHosted === wantOwn) ?? options.find((p) => !!p.model!.selfHosted === wantOwn) ?? options.find((p) => p.model!.tier === tier) ?? options[0]!
+    const wantOwn = scenario.pattern === 'private', plain = options.filter((p) => !p.model!.tuned)
+    // A tuned model where the cloud offers one. Elsewhere, an open model tuned and run on rented GPUs.
+    if (scenario.pattern === 'tuned' && spec.model === 'main') return options.find((p) => p.model!.tuned) ?? options.find((p) => p.model!.selfHosted && p.model!.tier === 'small') ?? options[0]!
+    return plain.find((p) => p.model!.tier === tier && !!p.model!.selfHosted === wantOwn) ?? plain.find((p) => !!p.model!.selfHosted === wantOwn) ?? plain.find((p) => p.model!.tier === tier) ?? options[0]!
   }
+  if (spec.mode) return options.find((p) => p.mode === spec.mode) ?? options[0]!
   if (spec.kind === 'identity') {
     // Almost every company has a sign-in already, and an AI system should use it. A new one is a choice, with its own price.
     return options.find((p) => p.id === (scenario.audience === 'customers' ? 'id-customer' : 'id-staff')) ?? options[0]!
@@ -116,7 +132,7 @@ function routePlan(calls: Call[], parts: Map<string, Part>, flow: Vars): Call[] 
 function destinations(p: Part, k: Knobs): Destination[] {
   const primary = { product: p.product, share: 1, ms: p.ms }
   if (p.spec.model === 'helper' || p.spec.model === 'judge' || p.product.model?.selfHosted || !(k.smallShare > 0)) return [primary]
-  const small = p.options.find(o => o.model?.tier === 'small' && !o.model.selfHosted)
+  const small = p.options.find(o => o.model?.tier === 'small' && !o.model.selfHosted && !o.model.tuned)
   if (!small || small.id === p.product.id) return [primary]
   const share = Math.min(1, k.smallShare)
   const ms = evaluate(p.spec.ms ?? small.ms, { ...p.vars, ttft: small.model!.ttftMs, tps: small.model!.tps })
@@ -130,7 +146,7 @@ export function resolve(scenario: Scenario, pattern: Pattern, design: Design): R
   if (k.stepCap > 0) work.steps = Math.min(work.steps, k.stepCap)
   if (k.outputCap > 0) work.tout = Math.min(work.tout, k.outputCap)
   work.reviewRate = k.reviewShare
-  const growth = 1 + 0.22 * (work.steps - 1) * (1 - k.trim)
+  const growth = pattern.steady ? 1 : 1 + 0.22 * (work.steps - 1) * (1 - k.trim)
   const tin = work.tin * (1 - k.trim) * growth
   const flow: Vars = { ...work, cacheHit: k.cacheHit, smallShare: k.smallShare }
   const requests = work.perDay * design.load * work.daysPerMonth
@@ -139,7 +155,8 @@ export function resolve(scenario: Scenario, pattern: Pattern, design: Design): R
   const parts = new Map<string, Part>()
   for (const [id, spec] of Object.entries(pattern.parts)) {
     if (design.removed.includes(id)) continue
-    const options = productsFor(spec.kind, design.target, design.base)
+    // Speech to text for live calls and for recordings are different services, so only the right sort is offered.
+    const options = productsFor(spec.kind, design.target, design.base).filter((o) => spec.kind !== 'stt' || o.mode === spec.mode)
     const tier = spec.model === 'helper' || spec.model === 'judge' ? k.helperTier : k.tier
     const picked = design.products[id] ? options.find((p) => p.id === design.products[id]) : undefined
     const product = picked ?? choose(spec, design, scenario, options, tier)
@@ -179,7 +196,7 @@ export function resolve(scenario: Scenario, pattern: Pattern, design: Design): R
     part.vars = {
       calls, peak: peakRps * part.perRequest, units: 0, hours: HOURS, in: fresh, cached: helper ? 0 : work.tcached * k.promptCache, out: helper ? work.helperOut : work.tout,
       text: Math.min(2000, (160 + work.tout) / 2), users: work.users * design.load, gb: work.gb * (0.5 + design.load / 2), kb: work.kb,
-      pages: work.pages, minutes: work.minutes, chars: work.chars, reviewMin: work.reviewMin, days: work.daysPerMonth, gpuHours: work.gpuHours, scanGb: work.scanGb, devices: work.devices * design.load,
+      pages: work.pages, minutes: work.minutes, chars: work.chars, reviewMin: work.reviewMin, days: work.daysPerMonth, gpuHours: work.gpuHours, scanGb: work.scanGb, devices: work.devices * design.load, trainM: work.trainM, clip: work.clip,
       ttft: m?.ttftMs ?? 0, tps: m?.tps ?? 1, steps: work.steps,
     }
     part.ms = part.spec.ms ? evaluate(part.spec.ms, part.vars) : evaluate(part.product.ms, part.vars)
@@ -232,30 +249,94 @@ function tokenUses(parts: Map<string, Part>, work: Workload, design: Design): Us
     pool.push({ part, destination, baseline })
     pools.set(product.id, pool)
   }
-  return [...pools.values()].map(pool => {
+  return [...pools.values()].flatMap(pool => {
     const owner = pool.reduce((a, b) => a.baseline >= b.baseline ? a : b)
     const { product } = owner.destination
     const m = product.model!
     const baseline = pool.reduce((n, x) => n + x.baseline, 0)
     const base = ladder(m.tpm, m.tpmSteps, baseline, k.quotaStep)
-    const limit = base.now * k.routes
-    const allowance = { ...base, now: limit, next: base.next.map(x => x * k.routes) }
-    const details = pool.map(({ part, destination }) => {
+    const allowance = { ...base, now: base.now * k.routes, next: base.next.map(x => x * k.routes) }
+    for (const { part, destination } of pool) {
       destination.allowance = allowance
       if (part.product.id === product.id) part.tokens = allowance
-      const calls = part.vars.peak! * 60 * destination.share
-      return part.name + ' (' + fmt(calls) + ' calls/min × ' + fmt(tokensPerCall(part, k)) + ' tokens)'
-    })
-    const demand = baseline * (1 - k.batchShare)
-    const used = demand * design.load
-    return {
-      part: owner.part.id, kind: 'tokens', what: 'Tokens a minute · ' + product.name, unit: 'tokens a minute',
-      used, limit, first: base.first, raised: base.raised, share: used / limit, breaksAt: demand > 0 ? limit / demand : Infinity,
-      basis: m.limitBasis, ...(m.limitSource ? { source: m.limitSource } : {}), rejects: true, soft: false,
-      ...(allowance.next.length ? { raise: allowance.next } : {}), how: details.join(' + '),
     }
+    // Room bought in advance belongs to the part it was bought for. Everyone else shares the allowance.
+    const own = pool.filter(x => x.part.booked && x.part.product.id === product.id)
+    const room = (x: Contributor) => x.part.booked!.calls * x.destination.share * tokensPerCall(x.part, k)
+    const use = (who: Contributor[], limit: Ladder, note = ''): Use => {
+      const demand = who.reduce((n, x) => n + x.baseline, 0) * (1 - k.batchShare), used = demand * design.load
+      const details = who.map(({ part, destination }) => part.name + ' (' + fmt(part.vars.peak! * 60 * destination.share) + ' calls/min × ' + fmt(tokensPerCall(part, k)) + ' tokens)')
+      return {
+        part: (who.includes(owner) ? owner : who[0]!).part.id, kind: 'tokens', what: 'Tokens a minute · ' + product.name, unit: 'tokens a minute',
+        used, limit: limit.now, first: limit.first, raised: limit.raised, share: limit.now > 0 ? used / limit.now : 0, breaksAt: demand > 0 ? limit.now / demand : Infinity,
+        basis: m.limitBasis, ...(m.limitSource ? { source: m.limitSource } : {}), rejects: true, soft: false,
+        ...(limit.next.length ? { raise: limit.next } : {}), how: details.join(' + ') + note,
+      }
+    }
+    if (!own.length) return [use(pool, allowance)]
+    if (k.spill) {
+      const extra = own.reduce((n, x) => n + room(x), 0)
+      return [use(pool, { ...allowance, now: allowance.now + extra, next: allowance.next.map(x => x + extra) }, `. Reserved capacity carries the first ${fmt(extra)}`)]
+    }
+    // Without overflow, only a second route can take what does not fit.
+    const second = base.now * (k.routes - 1), others = pool.filter(x => !own.includes(x))
+    return [
+      ...own.map(x => use([x], { ...allowance, now: room(x) + second, next: [] }, `. Reserved capacity carries the first ${fmt(room(x))}, and the rest ${second ? 'goes to the second route' : 'is turned away'}`)),
+      ...(others.length ? [use(others, allowance)] : []),
+    ]
   })
 }
+
+/** The share of a part's calls that go to its own product, and not to a smaller one. */
+const ownShare = (p: Part) => p.destinations?.find((d) => d.product.id === p.product.id)?.share ?? 1
+/** What one call weighs against capacity bought in advance, counted in new input tokens. */
+const bookedWeight = (p: Part, k: Knobs, r: { out: number; cached: number }) => (p.vars.in! + p.vars.cached! * r.cached + p.vars.out! * r.out) * ownShare(p) * (1 - k.batchShare)
+/**
+ * The share of a day's work that fits under a level, when the busiest moment is `peak` times the average.
+ * The day is drawn as a smooth curve that rises from nothing to the peak, with the right average.
+ */
+export function under(level: number, peak: number): number {
+  if (level >= 1) return 1
+  if (level <= 0) return 0
+  const k = Math.max(1e-6, peak - 1), cut = level ** (1 / k)
+  return Math.max(0, 1 - ((1 - cut ** (k + 1)) / (k + 1) - level * (1 - cut)) * (k + 1))
+}
+/** Sized on today's busiest minute, because you buy it once and it does not grow with the load. */
+function book(p: Part, work: Workload, design: Design): Booked | undefined {
+  const k = design.knobs, r = p.product.model?.reserve
+  if (!r || k.reserve <= 0 || (p.spec.model && p.spec.model !== 'main')) return undefined
+  const weight = bookedWeight(p, k, r)
+  if (!(weight > 0)) return undefined
+  const today = work.perDay * work.peak / (work.hours * 3600) * p.perRequest * 60, units = Math.max(r.min, Math.ceil((k.reserve * today * weight) / r.tpm / r.step - 1e-9) * r.step)
+  // With nothing moving, the room stands empty and carries all there is.
+  const calls = (units * r.tpm) / weight, level = p.vars.peak! > 0 ? calls / (p.vars.peak! * 60) : 1, carries = under(level, work.peak)
+  const price = r.month.us * (1 - k.commit) + r.long.us * k.commit, month = p.vars.calls! * weight, room = units * r.tpm * 60 * HOURS
+  const row = modelRows[p.product.id]!, token = (p.vars.in! * row.in + p.vars.cached! * row.cached + p.vars.out! * row.out) * ownShare(p) * (1 - k.batchShare) / 1e6
+  const full = (room / weight) * token
+  return { units, unit: r.unit, basis: r.basis, ...(r.source ? { source: r.source } : {}), calls, level, carries, busy: (month * carries) / room, price, usd: units * price, instead: p.vars.calls! * carries * token, even: (units * r.month.us) / full, evenLong: (units * r.long.us) / full, longer: r.longer }
+}
+
+/** “45 PTU” or “120 blocks of 1,000 tokens a minute”. */
+export const unitsOf = (n: number, unit: string) => `${n.toLocaleString('en-US')} ${n === 1 ? unit : unit.replace(/^block\b/, 'blocks')}`
+
+/* ----------------------------- Private links ------------------------------ */
+const LINKED = new Set<Kind>(['model', 'embed', 'rerank', 'vector', 'guard', 'files', 'db', 'features', 'queue', 'workflow', 'ocr', 'stt', 'tts', 'secrets', 'stream', 'warehouse', 'scorer', 'monitor', 'image', 'video', 'browser', 'tools', 'policy'])
+/** These already live inside your own network, so they need no link. */
+const INSIDE = new Set(['db-rds', 'db-azpg', 'db-sql', 'features-azure', 'features-gcp'])
+export interface Link { part: string; cloud: Cloud; service: string; first: boolean; free: boolean }
+/** Which cloud services this design calls, and the private endpoint each one needs. Services behind the same door share one. */
+export function privateLinks(parts: Iterable<Part>): Link[] {
+  const seen = new Set<string>(), out: Link[] = []
+  for (const p of parts) {
+    const cloud = ({ AWS: 'aws', Azure: 'azure', 'Google Cloud': 'gcp' } as Record<string, Cloud>)[p.product.vendor]
+    if (!cloud || p.pool || !LINKED.has(p.kind) || INSIDE.has(p.product.id)) continue
+    const service = cloud === 'gcp' ? 'Google APIs' : cloud === 'aws' && ['model', 'embed', 'rerank', 'guard', 'image', 'video'].includes(p.kind) ? 'Bedrock' : cloud === 'azure' && ['model', 'embed', 'image', 'video'].includes(p.kind) ? 'Azure OpenAI' : p.product.name
+    out.push({ part: p.id, cloud, service, first: !seen.has(service), free: p.product.id === 'files-aws' || p.product.id === 'db-ddb' || p.product.id === 'features-aws' })
+    seen.add(service)
+  }
+  return out
+}
+const LINK_PRICE: Record<Cloud, { hour: Price; gb?: Price; zones: number }> = { aws: { hour: aw('link_h'), gb: aw('link_gb'), zones: 2 }, azure: { hour: az('link_h'), gb: az('link_gb'), zones: 1 }, gcp: { hour: gc('link_h'), zones: 1 } }
 
 const TARGET_BUSY = 0.7
 /** Hours of real review work in one person's day. */
@@ -316,6 +397,7 @@ export function assess(scenario: Scenario, pattern: Pattern, design: Design): As
   sizes(); t = time(r.plan); sizes(); t = time(r.plan)
 
   /* ------------------------------ Limits ------------------------------- */
+  for (const p of parts.values()) { const b = book(p, work, design); if (b) p.booked = b }
   const uses: Use[] = tokenUses(parts, work, design)
   // Zero adoption still provisions minimum resources, but has no moving demand.
   const load = design.load || 1
@@ -374,13 +456,18 @@ export function assess(scenario: Scenario, pattern: Pattern, design: Design): As
         let price = design.area === 'eu' ? l.price.eu ?? l.price.us : l.price.us
         let note = ''
         const model = product.model
-        if (model && !model.selfHosted) {
+        // A tuned model also has a price for the hours it is hosted. That line is not about tokens.
+        if (model && !model.selfHosted && l.qty.includes('/1000000')) {
           const kind = l.qty.includes('cached') ? 'cached' : l.qty.includes('out') ? 'out' : 'in'
           const row = modelRows[product.id]!
           const reg = design.area === 'eu' ? row.regionalEu ?? row.regional : row.regional
           price = k.regional && reg ? reg[kind] : row[kind]
           if (routed) note = ', ' + pct(share) + ' routed to ' + product.name
-          if (k.batchShare > 0) { price *= 1 - 0.5 * k.batchShare; note += `, ${pct(k.batchShare)} at the half-price batch rate` }
+          // Reserved capacity is already paid for, so the work it carries costs nothing more.
+          const carried = p.booked && product.id === p.product.id ? p.booked.carries : 0
+          price *= (1 - k.batchShare) * (1 - carried) + 0.5 * k.batchShare
+          if (carried) note += `, less ${pct(carried)} carried by reserved capacity`
+          if (k.batchShare > 0) note += `, ${pct(k.batchShare)} at the half-price batch rate`
         } else if (/units|hours/.test(l.qty)) {
           if (k.arm && /^(vCPU|Memory)$/.test(l.what)) { price *= 0.8; note += ', on ARM processors' }
           if (k.commit > 0 && p.kind !== 'approval') { price *= 1 - 0.28 * k.commit; note += `, ${pct(k.commit)} on a one-year commitment` }
@@ -393,6 +480,15 @@ export function assess(scenario: Scenario, pattern: Pattern, design: Design): As
           how: `${explain(l.qty, vars, WORDS)}${l.free ? `, less ${fmt(l.free)} free` : ''}${note}` })
       }
     }
+  }
+  for (const p of parts.values()) if (p.booked) {
+    const r = p.product.model!.reserve!, b = p.booked
+    bill.push({ part: p.id, what: 'Reserved capacity', usd: b.usd, price: b.price, unit: r.month.per, basis: b.basis, ...(r.source ? { source: r.source } : {}), usOnly: false, how: `${unitsOf(b.units, r.unit)}, busy ${pct(b.busy)} of all hours` })
+  }
+  if (k.links) for (const l of privateLinks(parts.values())) {
+    const p = parts.get(l.part)!, c = LINK_PRICE[l.cloud], at = (x: Price) => (design.area === 'eu' ? x.eu ?? x.us : x.us), gb = p.vars.calls! * Math.max(1, p.vars.kb!) * 2 / 1e6
+    const hours = l.first && !l.free ? c.zones * HOURS : 0, usd = hours * at(c.hour) + (c.gb && !l.free ? gb * at(c.gb) : 0)
+    if (usd > 0) bill.push({ part: p.id, what: 'Private link', usd, price: at(c.hour), unit: c.hour.per, basis: 'vendor', source: c.hour.source!, usOnly: false, how: `${hours ? `${c.zones > 1 ? `${c.zones} zones × ` : ''}${HOURS} hours` : `Shares the link to ${l.service}`}${c.gb ? `, and ${fmt(gb)} GB moved` : ''}` })
   }
   const byPart = new Map<string, number>()
   for (const b of bill) byPart.set(b.part, (byPart.get(b.part) ?? 0) + b.usd)

@@ -120,6 +120,23 @@ suite('versioned replay contract', () => {
     ).toThrow()
     expect(() => decodeCode('ff--')).toThrow()
   })
+  it('opens a version 2 file from before the newest settings existed, with the usual ones', () => {
+    const file = designFile(make())
+    const { reserve, spill, links, checkFirst, ...knobs } = file.design.knobs
+    const opened = json({ ...file, design: { ...file.design, knobs } })
+    expect(opened.warning).toBe('')
+    expect(opened.replay.design.knobs).toMatchObject({ reserve, spill, links, checkFirst })
+    expect(() => json({ ...file, design: { ...file.design, knobs: { ...file.design.knobs, reserve: 9 } } })).toThrow()
+    const { retries: _, ...without } = file.design.knobs
+    expect(() => json({ ...file, design: { ...file.design, knobs: without } })).toThrow()
+  })
+  it('sends the requirements of a brief along with the design made from it', () => {
+    const asks = [{ id: 'R1', text: 'It must answer within 8 seconds.', page: 1, topic: 'speed' as const, must: true }]
+    const scenario = { ...describe('Answer staff questions.').scenario, id: 'mine-02', pattern: 'rag' }
+    const def = definition({ scenario, from: 'brief.pdf', asks })
+    const opened = json(designFile({ ...make(), design: newDesign(def.scenario, def.pattern) }, def))
+    expect(opened).toMatchObject({ from: 'brief.pdf', asks })
+  })
   it('marks legacy settings as approximations and keeps old link traffic', () => {
     const { design } = make()
     const v1 = json({ format: 'rush-hour-design', version: 1, design, declared: [] })

@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
+import { describe as reading } from '../src/engine/describe.ts'
 import { decodeCode, snapshot } from '../src/engine/replay.ts'
 
 const id = 'bank-dispute'
@@ -102,6 +103,65 @@ describe('browser workspace', () => {
     expect(storage.size).toBe(0)
     store.retry()
     expect(JSON.parse(storage.get(key)!).slots[id].seed).toBe(91)
+  })
+  it('keeps a system made from a brief, with what the brief asked for', async () => {
+    const { addMine, scenarioOf, slotOf, store } = await load()
+    const asks = [{ id: 'R1', text: 'It must answer within 8 seconds.', page: 1, topic: 'speed' as const, must: true }]
+    const own = addMine({ ...reading('Answer staff questions.').scenario, pattern: 'rag' }, { from: 'brief.pdf', asks }, ['guard'])!
+    store.set({ theme: 'dark' })
+    vi.advanceTimersByTime(260)
+    vi.resetModules()
+    const next = await load()
+    expect(next.store.get().mine[own]).toMatchObject({ from: 'brief.pdf', asks })
+    expect(next.slotOf(own).design.removed).toEqual(['guard'])
+    expect(next.store.get().theme).toBe('dark')
+    expect([scenarioOf(own)!.title, slotOf(own).design.scenario]).toEqual([next.scenarioOf(own)!.title, own])
+  })
+  it('says why when a system cannot be kept', async () => {
+    const { addMine, store } = await load()
+    const before = store.get().mine
+    expect(addMine({ ...reading('').scenario, slo: { p95: -1, ok: 99 } })).toBeNull()
+    expect(store.get().mine).toBe(before)
+  })
+  it('a deletion in one tab stays deleted when another tab saves something else', async () => {
+    const { addMine, dropMine, setSlot, store } = await load()
+    const own = addMine({ ...reading('').scenario, pattern: 'rag' })!
+    vi.advanceTimersByTime(260)
+    vi.resetModules()
+    const other = await load()
+    dropMine(own)
+    vi.advanceTimersByTime(260)
+    other.setSlot('bank-fraud', { seed: 94 })
+    vi.advanceTimersByTime(260)
+    setSlot(id, { seed: 42 })
+    vi.advanceTimersByTime(260)
+    const disk = JSON.parse(storage.get(key)!)
+    expect(disk.mine[own]).toBeUndefined()
+    expect(disk.gone[own]).toBeGreaterThan(0)
+    expect([disk.slots['bank-fraud'].seed, disk.slots[id].seed]).toEqual([94, 42])
+    expect(store.get().gone[own]).toBe(disk.gone[own])
+  })
+  it('takes in newer work from elsewhere, and keeps the history of what it did not touch', async () => {
+    const { store, setSlot, slotOf, canUndo } = await load()
+    setSlot(id, { seed: 42 })
+    setSlot('bank-fraud', { seed: 43 })
+    const at = Date.now() + 5000
+    store.take({ 'bank-fraud': { at, slot: { ...slotOf('bank-fraud'), seed: 99, at } } })
+    expect([slotOf(id).seed, slotOf('bank-fraud').seed]).toEqual([42, 99])
+    expect([canUndo(id), canUndo('bank-fraud')]).toEqual([true, false])
+    store.take({ [id]: { at: 1, slot: { ...slotOf(id), seed: 1, at: 1 } } })
+    expect(slotOf(id).seed).toBe(42)
+  })
+  it('tells a linked copy what was cleared, and says nothing when there is none', async () => {
+    const { store, setSlot } = await load()
+    setSlot(id, { seed: 42 })
+    vi.advanceTimersByTime(260)
+    store.clear(true)
+    expect(store.get()).toMatchObject({ slots: {}, gone: { [id]: expect.any(Number) } })
+    expect(store.work()[id]).toMatchObject({ gone: true })
+    store.clear()
+    expect(store.get().gone).toEqual({})
+    expect(storage.size).toBe(0)
   })
   it('keeps malformed browser data untouched for recovery', async () => {
     storage.set(key, '{broken')

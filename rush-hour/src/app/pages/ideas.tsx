@@ -11,12 +11,10 @@ import { Chart, Rows } from '../charts.tsx'
 import { href } from '../route.ts'
 import { store, useStore } from '../store.ts'
 import { Choice, cx, Fact, Number_, Pick, Slide, Status, Switch, still } from '../ui.tsx'
+import { BLUE, INK, Lab, PINK, RED, TEAL } from './bench.tsx'
 import { ideaName } from './home.tsx'
+import { MORE } from './ideas-2.tsx'
 
-const BLUE = 'var(--request)', TEAL = 'var(--knowledge)', PINK = 'var(--action)', RED = 'var(--severe)', INK = 'var(--ink)'
-function Lab({ say, notice, left, children }: { say: string; notice: ReactNode; left: ReactNode; children: ReactNode }) {
-  return <><p className="lead">{say}</p><div className="bench idea"><div className="gap">{left}</div><div className="gap">{children}</div></div><div className="note"><h3>What to notice</h3><p>{notice}</p></div></>
-}
 const models = Object.entries(modelRows).filter(([, m]) => m.in > 0).map(([id, m]) => [id, m.name] as [string, string])
 
 function Context() {
@@ -178,7 +176,7 @@ function Permission() {
     <ol className="hits">{top.map((i) => { const p = idea.PASSAGES[i]!, ok = may(p); return when === 'after' && !ok ? <li key={i} className="blank">Removed</li> : <li key={i} className={ok ? '' : 'leak'}><b>{p.title}</b><small>{p.text}</small>{!ok && <Status is="severe">They should never see this</Status>}</li> })}{!top.length && <li className="soft">Nothing found.</li>}</ol><p className="lead">{leak.length ? `${leak.length} ${leak.length === 1 ? 'secret' : 'secrets'} shown to someone who should not see ${leak.length === 1 ? 'it' : 'them'}.` : gone ? `${gone} of 4 results are missing, and the person can tell.` : 'Nothing leaks, and nothing looks odd.'}</p>
   </Lab>
 }
-const LABS: Record<string, () => ReactNode> = { context: Context, search: Search, chunks: Chunks, permission: Permission, steps: Steps, injection: Injection, review: Review, twice: Twice, queue: Queue, rate: Rate, storm: Storm, stream: Stream, gpu: Gpu, prefix: Prefix, cache: Cache, router: Router, sample: Sample, judge: Judge, drift: Drift, guard: Guard }
+const LABS: Record<string, () => ReactNode> = { context: Context, search: Search, chunks: Chunks, permission: Permission, needai: MORE.needai!, steps: Steps, ticket: MORE.ticket!, consent: MORE.consent!, hops: MORE.hops!, injection: Injection, review: Review, twice: Twice, queue: Queue, narrow: MORE.narrow!, rate: Rate, share: MORE.share!, storm: Storm, stream: Stream, gpu: Gpu, reserve: MORE.reserve!, prefix: Prefix, cache: Cache, router: Router, sample: Sample, judge: Judge, drift: Drift, guard: Guard, allowance: MORE.allowance!, alarms: MORE.alarms!, dial: MORE.dial! }
 export function Ideas({ id }: { id: string }) {
   const seen = useStore((s) => s.seen), One = LABS[id], order = Object.keys(LABS), [q, setQ] = useState('')
   useEffect(() => { if (LABS[id] && !store.get().seen.includes(id)) store.set((s) => ({ seen: [...s.seen, id] })) }, [id])

@@ -35,8 +35,8 @@ export interface RunOptions { seed?: number; shape?: Shape; requests?: number; f
 const MOST = 12_000
 
 const SOFT = new Set<Kind>(['cache', 'rerank', 'monitor', 'trace', 'evals'])
-const RETRIED = new Set<Kind>(['model', 'tools', 'external', 'embed', 'vector', 'guard', 'db', 'ocr', 'stt', 'tts', 'warehouse', 'graph', 'scorer', 'features', 'files', 'sandbox', 'queue', 'workflow', 'policy', 'modelgw', 'rerank'])
-const BASE_ERRORS: Partial<Record<Kind, number>> = { channel: 0, edge: 0.00002, app: 0.00005, worker: 0.0005, modelgw: 0.00005, model: 0.003, external: 0.004, tools: 0.001, sandbox: 0.004, stt: 0.002, ocr: 0.002 }
+const RETRIED = new Set<Kind>(['browser', 'image', 'video', 'model', 'tools', 'external', 'embed', 'vector', 'guard', 'db', 'ocr', 'stt', 'tts', 'warehouse', 'graph', 'scorer', 'features', 'files', 'sandbox', 'queue', 'workflow', 'policy', 'modelgw', 'rerank'])
+const BASE_ERRORS: Partial<Record<Kind, number>> = { channel: 0, edge: 0.00002, app: 0.00005, worker: 0.0005, modelgw: 0.00005, model: 0.003, external: 0.004, tools: 0.001, sandbox: 0.004, stt: 0.002, ocr: 0.002, browser: 0.005, image: 0.003, video: 0.004 }
 
 export class Clock {
   now = 0
@@ -114,7 +114,7 @@ class Bucket {
     return true
   }
 }
-interface Live { part: Part; station?: Station; buckets: Bucket[]; calls: number; attempts: number; failed: number; away: number; recent: number[]; openUntil: number }
+interface Live { part: Part; station?: Station; buckets: Bucket[]; booked?: Bucket; calls: number; attempts: number; failed: number; away: number; recent: number[]; openUntil: number }
 interface Req {
   id: number; at: number; gone: boolean; spans: Span[] | null; tries: number; why: 'failed' | 'limited'
   /** Actions that happened although the answer was lost, and actions done in this try of a job. */
@@ -167,6 +167,8 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
         ...(k.spare ? { spare: new Bucket(rate / k.routes, 20, weight) } : {}),
       })
     }
+    // Room of its own, counted in calls that go to this product.
+    if (s.booked) l.booked = new Bucket(s.booked.calls * (s.destinations?.find(d => d.product.id === s.product.id)?.share ?? 1) / 60 / each, 10, 1)
     ;(part.product.caps ?? []).forEach((c, i) => {
       if (!c.rejects) return
       const weight = evaluate(c.use, one)
@@ -225,7 +227,11 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
     const pool = destination && tokenPools.get(destination.product.id)
     const bucket = useSpare && pool?.spare ? pool.spare : pool?.main
     const standby = useSpare && k.standby.includes(p.id)
-    if ((bucket && !bucket.take(clock.now, weight, tokensPerCall(p, k))) ||
+    // Reserved capacity is used first. It is yours, so a cut to the shared allowance does not touch it.
+    const room = !useSpare && destination?.product.id === p.product.id ? l.booked : undefined
+    const booked = !!room?.take(clock.now, slow ? slow.by ?? 5 : 1)
+    if (room && !booked && !k.spill) { l.away++; q.why = 'limited'; yield 25; note(false, 0, 'turned away: the reserved capacity was full'); return false }
+    if ((!booked && bucket && !bucket.take(clock.now, weight, tokensPerCall(p, k))) ||
         (!standby && l.buckets.some(b => !b.take(clock.now, weight)))) {
       l.away++; q.why = 'limited'; yield 25; note(false, 0, 'turned away: over its limit'); return false
     }
@@ -260,7 +266,7 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
     if (c.repeat !== undefined && mean > 1) {
       rounds = 1 + rand.poisson(mean - 1)
       if (k.stepCap > 0) rounds = Math.min(rounds, k.stepCap)
-      else if (rand.chance(0.012)) rounds = Math.round(mean * 5) // without a cap, a few requests go round and round
+      else if (!pattern.steady && rand.chance(0.012)) rounds = Math.round(mean * 5) // without a cap, a few requests go round and round
     }
     for (let i = 0; i < rounds; i++) if (!(yield* route(c.inside!, q))) return false
     return true
@@ -284,6 +290,12 @@ export function simulate(scenario: Scenario, pattern: Pattern, design: Design, o
     for (let i = 0; i < tries; i++) {
       if (i > 0) yield (job ? Math.max(1500, pause) : pause) * 2 ** i * (0.5 + rand.next())
       if (job) { q.extra += q.done; q.done = 0 }
+      if ((i > 0 || q.extra > 0) && c.effect && k.checkFirst && !(k.breaker && clock.now < l.openUntil)) {
+        // No answer does not mean no. So look first, and while even that gets no answer, change nothing.
+        const { effect: _, inside: __, ...look } = c
+        if (!(yield* attempt({ ...look, label: 'did it happen?' }, l, q, false))) { l.failed++; continue }
+        if (q.extra > 0) { q.extra--; q.done++; return true }
+      }
       const resting = k.breaker && clock.now < l.openUntil
       let ok = yield* attempt(c, l, q, false, destination)
       if (!c.inside && !resting) {

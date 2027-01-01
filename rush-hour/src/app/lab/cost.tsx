@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { findSavings, type Judged, type Saving } from '../../engine/fixes.ts'
 import { breakEven, daily, forecast } from '../../engine/finance.ts'
-import { fmt, pct, secs, usd } from '../../engine/model.ts'
+import { fmt, pct, secs, unitsOf, usd } from '../../engine/model.ts'
 import type { Design } from '../../engine/types.ts'
 import { Chart, Rows } from '../charts.tsx'
 import { Fact, Progress, Slide, Table, useSearch } from '../ui.tsx'
@@ -42,7 +42,22 @@ export function CostTab({ lab }: { lab: Lab }) {
       <div className="gap"><Head title="A month of daily spend">A made-up month with a normal rhythm. {odd.length ? `Day ${odd.map((d) => d.day).join(' and ')} do not belong. ${days.find((d) => d.why)?.why ?? ''}.` : 'Nothing odd in it.'}</Head><div className="row"><button type="button" className="quiet" aria-pressed={shock} onClick={() => setShock(!shock)}>{shock ? 'Remove the accident' : 'Add an accident'}</button></div>
         <Chart label="Spend each day" x={{ show: (v) => `Day ${v}`, label: 'Day', min: 0.5, max: 30.5 }} y={{ show: usd, label: 'Dollars' }} series={[{ name: 'A normal day', kind: 'bars', tone: 'var(--request)', points: days.filter((d) => !d.odd).map((d) => [d.day, d.usd]) }, ...(odd.length ? [{ name: 'Does not belong', kind: 'bars' as const, tone: 'var(--severe)', points: odd.map((d) => [d.day, d.usd] as [number, number]) }] : [])]} /></div>
     </div>
+    <Reserved lab={lab} />
     <div className="note"><h3>Before you promise a year</h3><p>A discount of 28% is only worth it for something that runs more than {pct(breakEven(0.28))} of the time. Look at the quietest hour of your week, and promise no more than that.</p></div>
     <details><summary>The whole bill, line by line</summary><Table wide label="The whole bill" head={['Part', 'Product', 'What', 'How it was worked out', 'Price', 'A month']} rows={a.bill.filter((b) => b.usd > 0).sort((x, y) => y.usd - x.usd).map((b) => [name(b.part), a.parts.get(b.part)!.product.name, b.what, b.how, `${usd(b.price)} per ${b.unit}`, usd(b.usd)])} /></details>
+  </div>
+}
+
+/** Room at the model that is yours alone. It is drawn as the day it has to serve, because that decides whether it pays. */
+function Reserved({ lab }: { lab: Lab }) {
+  const { a, design: { knobs: k }, knob } = lab, part = [...a.parts.values()].find((x) => x.kind === 'model' && (!x.spec.model || x.spec.model === 'main') && x.product.model?.reserve), b = part?.booked
+  if (!part) return null
+  const peak = a.work.peak, curve = Array.from({ length: 49 }, (_, i): [number, number] => { const h = i / 2, far = Math.min(1, Math.abs(h - 13) / 12); return [h, (1 - far) ** Math.max(0.05, peak - 1)] })
+  return <div className="pair">
+    <div className="gap"><Head title="Capacity of your own">You can buy room at {part.product.name} in advance. Nobody else can use it, and you pay for every hour, busy or not. It buys certainty first. It saves money only when it is busy nearly all day and night.</Head>
+      <Slide label="Keep this much" value={k.reserve} min={0} max={1.2} step={0.05} onChange={(reserve) => knob({ reserve }, 'reserve')} show={k.reserve ? `${pct(k.reserve)} of today’s busiest minute` : 'Nothing'} />
+      {b ? <><dl className="facts two"><Fact name="You would order">{unitsOf(b.units, b.unit)}</Fact><Fact name="Each month">{usd(b.usd)}<small>{usd(b.instead)} by the token for the same work</small></Fact><Fact name="It carries">{pct(b.carries)}<small>of the month’s work</small></Fact><Fact name="It is busy">{pct(b.busy)}<small>of the hours you pay for</small></Fact></dl>
+        <p>{b.level > k.reserve * 1.15 + 0.01 ? `That is the smallest order, and it is more than you asked for. ` : ''}{b.usd <= b.instead ? 'At this load it costs less than paying by the token.' : `To cost no more than paying by the token, it has to be busy ${b.even > 1 ? 'more than all day, every day, so month by month it never does' : `${pct(b.even)} of all hours`}. With ${b.longer}, ${b.evenLong > 1 ? 'it still never does' : `${pct(b.evenLong)}`}.`} {k.spill ? 'When it is full, the rest pays by the token.' : 'When it is full, the rest is turned away.'} {b.basis === 'vendor' ? b.source ? <a href={b.source} target="_blank" rel="noreferrer">Vendor price list</a> : '' : 'The vendor does not list this price, so it is our assumption.'}</p></> : <p className="soft">Move the slider to see what you would order, and how much of it would stand idle.</p>}</div>
+    {b && <Chart label="A day of model calls, and the part your own capacity carries" height={230} x={{ show: (v) => `${Math.round(v)}:00`, label: 'Hour', min: 0, max: 24 }} y={{ show: pct, label: 'Of the busiest minute', min: 0, max: Math.max(1.05, Math.min(1.5, b.level * 1.1)) }} goal={{ at: Math.min(1.45, b.level), text: 'Your own capacity' }} series={[{ name: 'Model calls', kind: 'area', tone: 'var(--request)', points: curve }]} />}
   </div>
 }

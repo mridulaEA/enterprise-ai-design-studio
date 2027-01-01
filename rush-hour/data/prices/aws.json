@@ -47,6 +47,38 @@
       "us": 5,
       "eu": 5
     },
+    "browser_gb_h": {
+      "what": "AgentCore browser, memory",
+      "per": "GB-hour",
+      "source": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "file": "AmazonBedrockAgentCore",
+      "us": 0.00945,
+      "eu": 0.00945
+    },
+    "browser_vcpu_h": {
+      "what": "AgentCore browser, processor",
+      "per": "vCPU-hour",
+      "source": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "file": "AmazonBedrockAgentCore",
+      "us": 0.0895,
+      "eu": 0.0895
+    },
+    "code_gb_h": {
+      "what": "AgentCore code sandbox, memory",
+      "per": "GB-hour",
+      "source": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "file": "AmazonBedrockAgentCore",
+      "us": 0.00945,
+      "eu": 0.00945
+    },
+    "code_vcpu_h": {
+      "what": "AgentCore code sandbox, processor",
+      "per": "vCPU-hour",
+      "source": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "file": "AmazonBedrockAgentCore",
+      "us": 0.0895,
+      "eu": 0.0895
+    },
     "cognito_mau": {
       "what": "Cognito Essentials",
       "per": "monthly user",
@@ -87,6 +119,14 @@
       "us": 6.25e-7,
       "eu": 7.625e-7
     },
+    "email": {
+      "what": "Email sent",
+      "per": "email",
+      "source": "https://aws.amazon.com/ses/pricing/",
+      "file": "AmazonSES",
+      "us": 0.0001,
+      "eu": 0.0001
+    },
     "embed_1k": {
       "what": "Titan Text Embeddings V2",
       "per": "1,000 tokens",
@@ -94,6 +134,13 @@
       "file": "AmazonBedrock",
       "us": 0.00002,
       "eu": 0.0002
+    },
+    "endpoint_b200_h": {
+      "what": "SageMaker endpoint, ml.p6-b200.48xlarge with 8 B200 GPUs",
+      "per": "instance-hour",
+      "source": "https://aws.amazon.com/sagemaker/ai/pricing/",
+      "file": "AmazonSageMaker",
+      "us": 131.02272
     },
     "endpoint_cpu_h": {
       "what": "SageMaker endpoint, ml.m5.xlarge",
@@ -174,6 +221,13 @@
       "us": 0.0001,
       "eu": 0.0001
     },
+    "image": {
+      "what": "Nova Canvas picture, 1024 pixels",
+      "per": "picture",
+      "source": "https://aws.amazon.com/bedrock/pricing/",
+      "file": "AmazonBedrock",
+      "us": 0.04
+    },
     "iot_msg": {
       "what": "IoT Core message",
       "per": "message",
@@ -238,6 +292,22 @@
       "us": 2e-7,
       "eu": 2e-7
     },
+    "link_gb": {
+      "what": "PrivateLink data",
+      "per": "GB",
+      "source": "https://aws.amazon.com/privatelink/pricing/",
+      "file": "AmazonVPC",
+      "us": 0.01,
+      "eu": 0.01
+    },
+    "link_h": {
+      "what": "PrivateLink endpoint in one zone",
+      "per": "endpoint-hour",
+      "source": "https://aws.amazon.com/privatelink/pricing/",
+      "file": "AmazonVPC",
+      "us": 0.01,
+      "eu": 0.012
+    },
     "neptune_ncu_h": {
       "what": "Neptune Serverless capacity unit",
       "per": "NCU-hour",
@@ -253,6 +323,14 @@
       "file": "AmazonRDS",
       "us": 0.168,
       "eu": 0.2
+    },
+    "policy_call": {
+      "what": "AgentCore policy check",
+      "per": "check",
+      "source": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "file": "AmazonBedrockAgentCore",
+      "us": 0.000025,
+      "eu": 0.000025
     },
     "rerank": {
       "what": "Cohere Rerank 3.5",
@@ -366,6 +444,14 @@
       "us": 0.0015,
       "eu": 0.0015
     },
+    "tool_call": {
+      "what": "AgentCore tool gateway",
+      "per": "call",
+      "source": "https://aws.amazon.com/bedrock/agentcore/pricing/",
+      "file": "AmazonBedrockAgentCore",
+      "us": 0.000005,
+      "eu": 0.000005
+    },
     "train_gpu_h": {
       "what": "SageMaker training, ml.g6.12xlarge",
       "per": "instance-hour",
@@ -382,6 +468,20 @@
       "us": 0.000016,
       "eu": 0.000016
     },
+    "tune_1k": {
+      "what": "Tuning Nova 2 Lite",
+      "per": "1,000 training tokens",
+      "source": "https://aws.amazon.com/bedrock/pricing/",
+      "file": "AmazonBedrock",
+      "us": 0.00378
+    },
+    "tune_keep": {
+      "what": "Keeping a tuned model",
+      "per": "model-month",
+      "source": "https://aws.amazon.com/bedrock/pricing/",
+      "file": "AmazonBedrock",
+      "us": 1.95
+    },
     "valkey_h": {
       "what": "ElastiCache Valkey, cache.m7g.large",
       "per": "node-hour",
@@ -389,6 +489,13 @@
       "file": "AmazonElastiCache",
       "us": 0.1264,
       "eu": 0.1504
+    },
+    "video_s": {
+      "what": "Nova Reel video",
+      "per": "second of video",
+      "source": "https://aws.amazon.com/bedrock/pricing/",
+      "file": "AmazonBedrock",
+      "us": 0.08
     },
     "waf_acl": {
       "what": "WAF web ACL",
