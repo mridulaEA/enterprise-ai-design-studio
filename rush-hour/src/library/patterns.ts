@@ -1,7 +1,7 @@
 import type { Call, Kind, Line, PartSpec, Pattern, StoryStep } from '../engine/types.ts'
 
 /* Words every pattern can lean on. A pattern overrides them where its own reason is sharper. */
-const SAY: Record<Kind, [string, string]> = {
+export const SAY: Record<Kind, [string, string]> = {
   channel: ['This is where the work comes from.', 'Nobody could reach the system.'],
   edge: ['It stops attacks and floods before they cost you anything.', 'One script could run up a model bill overnight.'],
   identity: ['It tells the system who is asking, and which groups they belong to.', 'The system would treat every person the same, so it could show anyone anything.'],

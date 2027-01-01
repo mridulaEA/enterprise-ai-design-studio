@@ -1,0 +1,29 @@
+export const WHO = [
+  { id: 'lead', name: 'I lead a business or IT team', view: 'cio' }, { id: 'architect', name: 'I design systems', view: 'architect' }, { id: 'builder', name: 'I build or run software', view: 'developer' },
+  { id: 'product', name: 'I own a product', view: 'product' }, { id: 'money', name: 'I look after money', view: 'finance' }, { id: 'guard', name: 'I look after security, data or risk', view: 'security' },
+] as const
+export const KNOWS = [{ id: 'new', name: 'I am new to this' }, { id: 'some', name: 'I have built or bought one' }, { id: 'deep', name: 'I do this every day' }] as const
+export const WANTS = [
+  { id: 'answers', name: 'Give people right answers' }, { id: 'acts', name: 'Let AI do things, safely' }, { id: 'paper', name: 'Get through paperwork' }, { id: 'hold', name: 'Survive a busy day' }, { id: 'cost', name: 'Spend less' }, { id: 'prove', name: 'Prove that it works' }, { id: 'rules', name: 'Stay inside the rules' },
+] as const
+export interface Step { kind: 'story' | 'lab' | 'concept' | 'drill' | 'idea' | 'scenario'; id: string; why: string; minutes: number; part?: string }
+const s = (kind: Step['kind'], id: string, why: string, minutes: number, part?: string): Step => ({ kind, id, why, minutes, ...(part ? { part } : {}) })
+const ROUTES: Record<string, { first: Step; then: Step[]; deep: Step[] }> = {
+  answers: { first: s('story', 'bank-rm-copilot', 'See why a model alone is not enough, one problem at a time.', 6), then: [s('concept', 'search', 'Search the same words two ways and see what each one misses.', 8), s('lab', 'soft-support', 'Lose the search index and find out who notices.', 10, 'fix'), s('concept', 'permission', 'Ask a question as two different people.', 6)], deep: [s('concept', 'chunks', 'Cut one document six ways.', 8), s('lab', 'law-research', 'Bring every score up to its target.', 15, 'evals')] },
+  acts: { first: s('story', 'bank-dispute', 'Watch an agent go from a clever toy to something a bank could use.', 7), then: [s('concept', 'injection', 'Hide an order in an email and see what stops it.', 8), s('lab', 'bank-dispute', 'Make sure nothing can happen twice.', 10, 'challenges'), s('drill', 'twice-paid', 'Everything is green, and money is leaving.', 8)], deep: [s('concept', 'steps', 'See how small mistakes add up over ten steps.', 6), s('lab', 'sec-killswitch', 'Stop it cleanly, and find what was left half done.', 15, 'fix')] },
+  paper: { first: s('story', 'corp-invoices', 'Follow one invoice from the inbox to the payment.', 6), then: [s('lab', 'corp-invoices', 'Run the last day of the month.', 10, 'run'), s('drill', 'month-end', 'Work goes in and does not come out.', 8), s('concept', 'review', 'Find the share that people can really check.', 6)], deep: [s('lab', 'ins-claims-docs', 'Compare the document reader on five platforms.', 12, 'compare'), s('lab', 'fin-batch', 'Move what can wait to the cheap hours.', 12, 'cost')] },
+  hold: { first: s('concept', 'queue', 'See why waiting explodes near 100%.', 5), then: [s('lab', 'rel-launch', 'Three times the plan has just arrived.', 12, 'fix'), s('concept', 'storm', 'Turn one slow system into an outage, then stop it.', 7), s('drill', 'monday', 'Servers look busy. They are not the problem.', 8)], deep: [s('lab', 'rel-regions', 'Lose a region at ten in the morning.', 15, 'fix'), s('drill', 'slow-neighbour', 'No errors yet. Only slower and slower.', 8)] },
+  cost: { first: s('story', 'fin-halve', 'A good system with a bad bill.', 6), then: [s('lab', 'fin-halve', 'Halve the cost without losing a single test.', 15, 'cost'), s('concept', 'prefix', 'Move one line and watch the price change.', 5), s('concept', 'router', 'Find the point where saving starts to hurt.', 7)], deep: [s('concept', 'gpu', 'Rent or own? Put in your own numbers.', 8), s('lab', 'fin-chargeback', 'Give every team its own bill.', 12, 'cost')] },
+  prove: { first: s('story', 'ev-release', 'How a better prompt made things worse.', 6), then: [s('concept', 'sample', 'Find out how many tests you need to trust a result.', 7), s('lab', 'ev-release', 'Open the release gate.', 12, 'evals'), s('concept', 'judge', 'Catch the judge making mistakes.', 7)], deep: [s('lab', 'ev-model-swap', 'Change the model without hurting anyone.', 15, 'evals'), s('concept', 'drift', 'Watch quality slip while the chart stays green.', 6)] },
+  rules: { first: s('story', 'sec-highrisk', 'What “high risk” really asks of you.', 7), then: [s('lab', 'sec-highrisk', 'Put the missing safeguards back.', 12, 'govern'), s('concept', 'guard', 'See why a 99% filter can still be mostly wrong.', 6), s('drill', 'nobody-watching', 'A safeguard left, and no chart showed it.', 8)], deep: [s('lab', 'sec-residency', 'Keep every word in Europe.', 12, 'govern'), s('lab', 'sec-registry', 'Find the agents nobody remembers.', 12, 'board')] },
+}
+export function plan(who: string, knows: string, wants: string): Step[] {
+  const r = ROUTES[wants] ?? ROUTES.answers!
+  const steps = knows === 'deep' ? [...r.then.slice(0, 2), ...r.deep, r.then[2]!] : knows === 'some' ? [r.first, ...r.then, r.deep[0]!] : [r.first, ...r.then]
+  const last: Record<string, Step> = {
+    lead: s('lab', r.first.kind === 'story' ? r.first.id : 'rel-launch', 'See if it pays back, and what would have to be true.', 8, 'case'), architect: s('idea', 'agent-flow', 'Settle the argument you have every month.', 4), builder: s('drill', 'slow-neighbour', 'Practise being on call.', 8), product: s('lab', r.first.kind === 'story' ? r.first.id : 'rel-launch', 'Face the review board.', 10, 'board'),
+    money: s('lab', 'fin-chargeback', 'Put a name on every dollar.', 10, 'cost'), guard: s('lab', 'sec-injection', 'Run the practice attacks.', 10, 'govern'),
+  }
+  const end = last[who]
+  return end && !steps.some((x) => x.id === end.id && x.part === end.part) ? [...steps, end] : steps
+}

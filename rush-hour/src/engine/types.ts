@@ -62,15 +62,6 @@ export interface Call {
   unless?: string
 }
 export interface StoryStep { kind: 'start' | 'break' | 'fix' | 'end'; title: string; body: string; show: string[]; focus?: string[]; hurt?: string[] }
-export type Check =
-  | { is: 'load'; atLeast: number | 'break' | 'beyond' }
-  | { is: 'over' | 'healthy'; part?: string }
-  | { is: 'ran'; fault?: string; errorsBelow?: number; p95Below?: 'target' | number; duplicates?: number }
-  | { is: 'unitCost'; cutBy: number }
-  | { is: 'evals' } | { is: 'controls'; open: number } | { is: 'board' }
-  | { is: 'knob'; knob: keyof Knobs; atLeast?: number; atMost?: number; on?: boolean }
-  | { is: 'all' | 'any'; of: Check[] }
-export interface Challenge { id: string; title: string; brief: string; hint: string; lesson: string; check: Check; opens?: string }
 export interface Pattern {
   id: string; name: string; short: string; about: string
   parts: Record<string, PartSpec>
@@ -79,7 +70,6 @@ export interface Pattern {
   tracks?: { from: string; to: string; label: string; line: Line }[]
   defaults: Partial<Workload>
   story: StoryStep[]
-  challenges?: Challenge[]
   watch: string[]
 }
 
@@ -124,8 +114,16 @@ export interface Knobs {
   quotaStep: number; serverStep: number; capStep: number
   cacheHit: number; promptCache: number; batchShare: number; smallShare: number
   trim: number; stepCap: number; outputCap: number
-  retries: number; timeoutS: number; breaker: boolean; idempotent: boolean; clientRetries: number
-  minUnits: number; arm: boolean; commit: number
+  retries: number; timeoutS: number
+  /** How long to wait for a slow system, as a multiple of its normal time. */
+  giveUp: number
+  breaker: boolean; idempotent: boolean; clientRetries: number
+  /** Servers kept running all day, as a multiple of what the busiest hour needs. 0 follows demand. */
+  warm: number; arm: boolean; commit: number
+  /** Parts with a second live copy in another region. */
+  standby: string[]
+  /** When a system of record is down: read the last known copy, and let changes wait in line. */
+  defer: boolean
   /** Rounds of reading the failures and fixing their causes. Each takes about a week of someone's time. */
   tuning: number
   reviewShare: number; regional: boolean

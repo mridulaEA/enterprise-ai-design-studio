@@ -27,8 +27,8 @@ export function defaultKnobs(s: Scenario, p: Pattern): Knobs {
   return {
     tier: s.tier ?? 'small', helperTier: 'small', routes: 1, spare: false, quotaStep: 0, serverStep: 0, capStep: 0,
     cacheHit: 0, promptCache: 0.7, batchShare: 0, smallShare: 0, trim: 0, stepCap: hasLoop(p) ? steps * 2 + 1 : 0, outputCap: 0,
-    retries: 2, timeoutS: Math.max(p.id === 'score' || p.id === 'recs' ? 0.25 : 3, +(s.slo.p95 * 3).toPrecision(2)), breaker: false, idempotent: false, clientRetries: 0,
-    minUnits: 0, arm: false, commit: 0, tuning: 0, reviewShare: s.load.reviewRate ?? p.defaults.reviewRate ?? BASE.reviewRate, regional: false,
+    retries: 2, giveUp: 6, timeoutS: Math.max(p.id === 'score' || p.id === 'recs' ? 0.25 : 3, +(s.slo.p95 * 3).toPrecision(2)), breaker: false, idempotent: false, clientRetries: 0,
+    warm: 0, arm: false, commit: 0, tuning: 0, standby: [], defer: false, reviewShare: s.load.reviewRate ?? p.defaults.reviewRate ?? BASE.reviewRate, regional: false,
   }
 }
 /** `plain` skips the scenario's opening problem, and gives the design as it runs on a good day. */
@@ -117,7 +117,7 @@ export function resolve(scenario: Scenario, pattern: Pattern, design: Design): R
     const picked = design.products[id] ? options.find((p) => p.id === design.products[id]) : undefined
     const product = picked ?? choose(spec, design, scenario, options, tier)
     if (!product) throw new Error(`No ${spec.kind} product for ${design.target}`)
-    parts.set(id, { id, spec, kind: spec.kind, name: scenario.names?.[id] ?? spec.name, product, options, perRequest: 0, vars: {}, ms: 0, holdMs: 0, slots: 0, minUnits: 0, maxUnits: 0, peakUnits: 0, caps: [] })
+    parts.set(id, { id, spec, kind: spec.kind, name: scenario.names?.[id] ?? (spec.kind === 'external' && scenario.systems[0] ? scenario.systems[0] : spec.name), product, options, perRequest: 0, vars: {}, ms: 0, holdMs: 0, slots: 0, minUnits: 0, maxUnits: 0, peakUnits: 0, caps: [] })
   }
 
   // How often each part is used for one request.
@@ -162,7 +162,7 @@ export function resolve(scenario: Scenario, pattern: Pattern, design: Design): R
     const scale = part.product.scale
     if (scale) {
       part.slots = part.spec.slots ?? scale.slots
-      part.minUnits = Math.max(scale.min, k.minUnits)
+      part.minUnits = scale.min
       part.maxUnits = scale.max
       const pool = /-(fargate|aca|run|k8s|dc)$/.exec(part.product.id)?.[1]
       if (pool) part.pool = pool
@@ -228,6 +228,7 @@ export function assess(scenario: Scenario, pattern: Pattern, design: Design): As
       const busy = p.vars.peak! * p.holdMs / 1000 / p.slots
       const today = busy / design.load
       const cap = ladder(p.product.scale.max, p.product.scale.raise, today, p.kind === 'model' ? k.quotaStep : k.serverStep).now
+      if (k.warm > 0) p.minUnits = Math.max(p.product.scale.min, Math.min(cap, Math.ceil((busy / TARGET_BUSY) * k.warm)))
       p.maxUnits = Math.max(p.minUnits, cap)
       p.peakUnits = Math.min(Math.max(p.minUnits, Math.ceil(busy / TARGET_BUSY)), p.maxUnits)
       const average = (p.vars.calls! / (work.daysPerMonth * 86400)) * p.holdMs / 1000 / p.slots / 0.6
@@ -315,6 +316,7 @@ export function assess(scenario: Scenario, pattern: Pattern, design: Design): As
         if (k.arm && /^(vCPU|Memory)$/.test(l.what)) { price *= 0.8; note += ', on ARM processors' }
         if (k.commit > 0 && p.kind !== 'approval') { price *= 1 - 0.28 * k.commit; note += `, ${pct(k.commit)} on a one-year commitment` }
       }
+      if (k.standby.includes(p.id) && /units|hours|gb/.test(l.qty)) { qty *= 2; note += ', twice, for a second live copy' }
       const usd = qty * price
       if (!Number.isFinite(usd)) qty = 0
       bill.push({ part: p.id, what: l.what, usd: Number.isFinite(usd) ? usd : 0, price, unit: l.price.per, basis: l.price.basis, ...(l.price.source ? { source: l.price.source } : {}), usOnly: design.area === 'eu' && l.price.eu === undefined && l.price.basis === 'vendor' && !model,
