@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 /** Addresses look like #lab--bank-dispute--cost: letters, digits and hyphens only, so they survive being shared. */
 export interface Route { page: string; id: string; tab: string }
-const parse = (): Route => { const [page = '', id = '', tab = ''] = decodeURIComponent(location.hash.replace(/^#/, '')).split('--'); return { page: page || 'home', id, tab } }
+const parse = (): Route => { const [page = '', id = '', tab = ''] = location.hash.replace(/^#/, '').split('--'); return { page: page || 'home', id, tab } }
 let now = parse()
 const listeners = new Set<() => void>()
 addEventListener('hashchange', () => { const before = now; now = parse(); for (const l of listeners) l(); if (before.page !== now.page || before.id !== now.id) scrollTo({ top: 0, behavior: 'instant' }) })

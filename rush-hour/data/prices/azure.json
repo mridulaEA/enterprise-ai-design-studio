@@ -10,7 +10,7 @@
     "a100_h": {
       "what": "NC24ads A100 v4, one A100 GPU",
       "per": "VM-hour",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/virtual-machines/linux/",
       "file": "NCads A100 v4 Series Linux",
       "us": 3.673,
       "eu": 4.775
@@ -18,7 +18,7 @@
     "aca_gb_s": {
       "what": "Container Apps memory",
       "per": "GB-second",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/container-apps/",
       "file": "Azure Container Apps",
       "us": 0.000003,
       "eu": 0.000004
@@ -26,7 +26,7 @@
     "aca_req": {
       "what": "Container Apps request",
       "per": "request",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/container-apps/",
       "file": "Azure Container Apps",
       "us": 4e-7,
       "eu": 5.6e-7
@@ -34,7 +34,7 @@
     "aca_session_h": {
       "what": "Container Apps code session",
       "per": "session-hour",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/container-apps/",
       "file": "Azure Container Apps",
       "us": 0.03,
       "eu": 0.03
@@ -42,7 +42,7 @@
     "aca_vcpu_s": {
       "what": "Container Apps vCPU",
       "per": "vCPU-second",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/container-apps/",
       "file": "Azure Container Apps",
       "us": 0.000024,
       "eu": 0.000034
@@ -50,7 +50,7 @@
     "apim_std_h": {
       "what": "API Management Standard v2",
       "per": "unit-hour",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/api-management/",
       "file": "API Management",
       "us": 0.9589,
       "eu": 0.9589
@@ -58,7 +58,7 @@
     "blob_gb": {
       "what": "Blob hot storage",
       "per": "GB-month",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/storage/blobs/",
       "file": "General Block Blob v2",
       "us": 0.0208,
       "eu": 0.0196
@@ -66,7 +66,7 @@
     "blob_read": {
       "what": "Blob read",
       "per": "request",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/storage/blobs/",
       "file": "General Block Blob v2",
       "us": 4e-7,
       "eu": 4.3e-7
@@ -74,7 +74,7 @@
     "blob_write": {
       "what": "Blob write",
       "per": "request",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/storage/blobs/",
       "file": "General Block Blob v2",
       "us": 0.000005,
       "eu": 0.0000054
@@ -82,7 +82,7 @@
     "cosmos_gb": {
       "what": "Cosmos DB storage",
       "per": "GB-month",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/cosmos-db/serverless/",
       "file": "Azure Cosmos DB",
       "us": 0.25,
       "eu": 0.25
@@ -90,7 +90,7 @@
     "cosmos_ru_m": {
       "what": "Cosmos DB serverless",
       "per": "million request units",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/cosmos-db/serverless/",
       "file": "Azure Cosmos DB serverless",
       "us": 0.25,
       "eu": 0.305
@@ -98,7 +98,7 @@
     "d4_h": {
       "what": "D4s v5 virtual machine",
       "per": "VM-hour",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/virtual-machines/linux/",
       "file": "Virtual Machines Dsv5 Series",
       "us": 0.192,
       "eu": 0.23
@@ -106,7 +106,7 @@
     "di_custom": {
       "what": "Document Intelligence custom forms",
       "per": "page",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/document-intelligence/",
       "file": "Azure Document Intelligence",
       "us": 0.03,
       "eu": 0.03
@@ -114,7 +114,7 @@
     "di_read": {
       "what": "Document Intelligence text reading",
       "per": "page",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/document-intelligence/",
       "file": "Azure Document Intelligence",
       "us": 0.0015,
       "eu": 0.0015
@@ -122,7 +122,7 @@
     "eh_event": {
       "what": "Event Hubs event",
       "per": "event",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/event-hubs/",
       "file": "Event Hubs",
       "us": 2.8e-8,
       "eu": 2.8e-8
@@ -130,7 +130,7 @@
     "eh_tu_h": {
       "what": "Event Hubs throughput unit",
       "per": "unit-hour",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/event-hubs/",
       "file": "Event Hubs",
       "us": 0.03,
       "eu": 0.03
@@ -138,7 +138,7 @@
     "embed_1k": {
       "what": "text-embedding-3-small",
       "per": "1,000 tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI",
       "us": 0.00002,
       "eu": 0.00002
@@ -146,7 +146,7 @@
     "fn_exec": {
       "what": "Functions Flex execution",
       "per": "execution",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/functions/",
       "file": "Flex Consumption",
       "us": 4e-7,
       "eu": 4e-7
@@ -154,7 +154,7 @@
     "fn_gb_s": {
       "what": "Functions Flex compute",
       "per": "GB-second",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/functions/",
       "file": "Flex Consumption",
       "us": 0.000026,
       "eu": 0.000026
@@ -162,7 +162,7 @@
     "h100x8_h": {
       "what": "ND96isr H100 v5, eight H100 GPUs",
       "per": "VM-hour",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/virtual-machines/linux/",
       "file": "Virtual Machines NDsr H100 v5 Series",
       "us": 98.32,
       "eu": 127.816
@@ -170,7 +170,7 @@
     "iot_s1_mo": {
       "what": "IoT Hub S1",
       "per": "unit-month",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/iot-hub/",
       "file": "IoT Hub",
       "us": 25,
       "eu": 25
@@ -178,7 +178,7 @@
     "kv_op": {
       "what": "Key Vault operation",
       "per": "request",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/key-vault/",
       "file": "Key Vault",
       "us": 0.000003,
       "eu": 0.000003
@@ -186,7 +186,7 @@
     "log_gb": {
       "what": "Log Analytics ingestion",
       "per": "GB",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/monitor/",
       "file": "Log Analytics",
       "us": 2.3,
       "eu": 2.99
@@ -194,7 +194,7 @@
     "logic_action": {
       "what": "Logic Apps connector action",
       "per": "step",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/logic-apps/",
       "file": "Logic Apps",
       "us": 0.000125,
       "eu": 0.000125
@@ -202,7 +202,7 @@
     "luna_cached": {
       "what": "GPT-6 Luna cached input, global",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 0.01,
       "eu": 0.01
@@ -210,7 +210,7 @@
     "luna_cached_dz": {
       "what": "GPT-6 Luna cached input, data zone",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 0.011,
       "eu": 0.012
@@ -218,7 +218,7 @@
     "luna_in": {
       "what": "GPT-6 Luna input, global",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 0.1,
       "eu": 0.1
@@ -226,7 +226,7 @@
     "luna_in_dz": {
       "what": "GPT-6 Luna input, data zone",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 0.11,
       "eu": 0.12
@@ -234,7 +234,7 @@
     "luna_out": {
       "what": "GPT-6 Luna output, global",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 0.5,
       "eu": 0.5
@@ -242,7 +242,7 @@
     "luna_out_dz": {
       "what": "GPT-6 Luna output, data zone",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 0.55,
       "eu": 0.6
@@ -250,7 +250,7 @@
     "pg_vcore_h": {
       "what": "PostgreSQL Flexible Server, Ddsv5",
       "per": "vCore-hour",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/postgresql/flexible-server/",
       "file": "Azure Database for PostgreSQL Flexible Server General Purpose Ddsv5 Series Compute",
       "us": 0.089,
       "eu": 0.106
@@ -258,7 +258,7 @@
     "redis_b5_h": {
       "what": "Managed Redis B5",
       "per": "instance-hour",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/managed-redis/",
       "file": "Azure Managed Redis - Balanced",
       "us": 0.156,
       "eu": 0.186
@@ -266,7 +266,7 @@
     "safety_text": {
       "what": "AI Content Safety",
       "per": "text record",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/content-safety/",
       "file": "Content Safety",
       "us": 0.000375,
       "eu": 0.000375
@@ -274,7 +274,7 @@
     "sb_base_mo": {
       "what": "Service Bus Standard base fee",
       "per": "month",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/service-bus/",
       "file": "Service Bus",
       "us": 10,
       "eu": 10
@@ -282,7 +282,7 @@
     "sb_op": {
       "what": "Service Bus operation",
       "per": "operation",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/service-bus/",
       "file": "Service Bus",
       "us": 8e-7,
       "eu": 8e-7
@@ -290,7 +290,7 @@
     "search_rank": {
       "what": "AI Search semantic ranker",
       "per": "query",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/search/",
       "file": "Azure AI Search",
       "us": 0.001,
       "eu": 0.001
@@ -298,7 +298,7 @@
     "search_s1_h": {
       "what": "AI Search S1 unit",
       "per": "unit-hour",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/search/",
       "file": "Azure AI Search",
       "us": 0.336,
       "eu": 0.336
@@ -306,7 +306,7 @@
     "sol_cached": {
       "what": "GPT-6.2 Sol cached input, global",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 0.1,
       "eu": 0.1
@@ -314,7 +314,7 @@
     "sol_cached_dz": {
       "what": "GPT-6.2 Sol cached input, data zone",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 0.11,
       "eu": 0.12
@@ -322,7 +322,7 @@
     "sol_in": {
       "what": "GPT-6.2 Sol input, global",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 2,
       "eu": 2
@@ -330,7 +330,7 @@
     "sol_in_dz": {
       "what": "GPT-6.2 Sol input, data zone",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 2.2,
       "eu": 2.4
@@ -338,7 +338,7 @@
     "sol_out": {
       "what": "GPT-6.2 Sol output, global",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 10,
       "eu": 10
@@ -346,7 +346,7 @@
     "sol_out_dz": {
       "what": "GPT-6.2 Sol output, data zone",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 11,
       "eu": 12
@@ -354,7 +354,7 @@
     "stt_h": {
       "what": "Speech to text, real time",
       "per": "audio-hour",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/speech/",
       "file": "Azure Speech",
       "us": 1,
       "eu": 1
@@ -362,7 +362,7 @@
     "synapse_tb": {
       "what": "Synapse serverless SQL",
       "per": "TB scanned",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/synapse-analytics/",
       "file": "Azure Synapse Analytics Serverless SQL Pool",
       "us": 5,
       "eu": 5
@@ -370,7 +370,7 @@
     "terra_cached": {
       "what": "GPT-6.1 Terra cached input, global",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 0.05,
       "eu": 0.05
@@ -378,7 +378,7 @@
     "terra_cached_dz": {
       "what": "GPT-6.1 Terra cached input, data zone",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 0.055,
       "eu": 0.06
@@ -386,7 +386,7 @@
     "terra_in": {
       "what": "GPT-6.1 Terra input, global",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 1,
       "eu": 1
@@ -394,7 +394,7 @@
     "terra_in_dz": {
       "what": "GPT-6.1 Terra input, data zone",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 1.1,
       "eu": 1.2
@@ -402,7 +402,7 @@
     "terra_out": {
       "what": "GPT-6.1 Terra output, global",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 5,
       "eu": 5
@@ -410,7 +410,7 @@
     "terra_out_dz": {
       "what": "GPT-6.1 Terra output, data zone",
       "per": "million tokens",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
       "file": "Azure OpenAI GPT6",
       "us": 5.5,
       "eu": 6
@@ -418,7 +418,7 @@
     "tts_char": {
       "what": "Neural voice",
       "per": "character",
-      "source": "https://prices.azure.com/api/retail/prices",
+      "source": "https://azure.microsoft.com/en-us/pricing/details/speech/",
       "file": "Azure Speech",
       "us": 0.000015,
       "eu": 0.000015

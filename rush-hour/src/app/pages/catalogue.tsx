@@ -29,7 +29,7 @@ export function Catalogue({ start }: { start: string }) {
   rows.sort((x, y) => (sort === 'cost' ? y.a.tech - x.a.tech : sort === 'breaks' ? x.a.breaksAt - y.a.breaksAt : sort === 'name' ? x.s.title.localeCompare(y.s.title) : 0))
   return <>
     <header className="band slim"><div className="gap"><h1>Scenarios</h1>
-      <form className="filters" role="search" onSubmit={(e) => e.preventDefault()}><div className="pick grow"><label htmlFor="find">Search</label><input id="find" type="search" className="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="refunds, GDPR, SAP, cameras…" /></div>
+      <form className="filters" role="search" onSubmit={(e) => e.preventDefault()}><div className="pick grow"><label htmlFor="find">Search</label><input id="find" type="search" className="text" value={q} onChange={(e) => setQ(e.target.value)} placeholder="refunds, GDPR, SAP…" /></div>
         <Pick label="Industry or skill" value={sector} options={[['all', 'All of them'], ['problems', 'Opens with a problem'], ...sectors.map((x) => [x, x] as [string, string])]} onChange={(v) => swap('scenarios', v === 'all' ? '' : slug(v))} /><Pick label="Kind of system" value={kind} options={[['all', 'Any'], ...patterns.map((p) => [p.id, p.name] as [string, string])]} onChange={setKind} />
         <Pick label="EU AI Act" value={risk} options={RISKS} onChange={setRisk} /><Pick label="What it may do" value={may} options={[['all', 'Anything'], ...AUTONOMY.slice(0, 4).map((x, i) => [String(i), x] as [string, string])]} onChange={setMay} /></form>
       <Platform target={target} area={area} base={base} onChange={choosePlatform} /></div></header>

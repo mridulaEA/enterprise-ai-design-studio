@@ -43,13 +43,13 @@
       "what": "Document AI text reading",
       "per": "page",
       "us": 0.0015,
-      "source": "https://cloud.google.com/document-ai/pricing"
+      "source": "https://cloud.google.com/products/document-ai/pricing"
     },
     "doc_form": {
       "what": "Document AI form parser",
       "per": "page",
       "us": 0.03,
-      "source": "https://cloud.google.com/document-ai/pricing"
+      "source": "https://cloud.google.com/products/document-ai/pricing"
     },
     "armor_tok": {
       "what": "Model Armor",
@@ -73,13 +73,13 @@
       "what": "Memorystore for Redis, Standard 5 to 10 GB",
       "per": "GB-hour",
       "us": 0.054,
-      "source": "https://cloud.google.com/memorystore/docs/redis/pricing"
+      "source": "https://cloud.google.com/memorystore/redis/pricing"
     },
     "log_gb": {
       "what": "Cloud Logging",
       "per": "GB",
       "us": 0.5,
-      "source": "https://cloud.google.com/stackdriver/pricing"
+      "source": "https://cloud.google.com/products/observability/pricing"
     },
     "stt_min": {
       "what": "Speech-to-Text V2",

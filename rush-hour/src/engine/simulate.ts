@@ -36,7 +36,7 @@ const SOFT = new Set<Kind>(['cache', 'rerank', 'monitor', 'trace', 'evals'])
 const RETRIED = new Set<Kind>(['model', 'tools', 'external', 'embed', 'vector', 'guard', 'db', 'ocr', 'stt', 'tts', 'warehouse', 'graph', 'scorer', 'features', 'files', 'sandbox', 'queue', 'workflow', 'policy', 'modelgw', 'rerank'])
 const BASE_ERRORS: Partial<Record<Kind, number>> = { channel: 0, edge: 0.00002, app: 0.00005, worker: 0.0005, modelgw: 0.00005, model: 0.003, external: 0.004, tools: 0.001, sandbox: 0.004, stt: 0.002, ocr: 0.002 }
 
-class Clock {
+export class Clock {
   now = 0
   private heap: { t: number; n: number; go: () => void }[] = []
   private n = 0
@@ -72,7 +72,7 @@ class Clock {
 const less = (a: { t: number; n: number }, b: { t: number; n: number }) => a.t < b.t || (a.t === b.t && a.n < b.n)
 
 /** A part with a fixed number of slots and a line of waiting work. */
-class Station {
+export class Station {
   busy = 0; units: number; coming = 0
   private line: ((wait: number) => void)[] = []; private since: number[] = []; private head = 0
   waitSum = 0; waitMax = 0; waits = 0; queueMax = 0; busyArea = 0; slotArea = 0; private last = 0; quiet = 0; private markBusy = 0; private markAt = 0
