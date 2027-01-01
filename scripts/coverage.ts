@@ -54,7 +54,8 @@ const matched = scenarios.filter((s) => s.reference)
 const bySlug = new Map(matched.map((s) => [s.reference, s]))
 assert.equal(briefs.length, 50)
 assert.equal(matched.length, briefs.length)
-assert.equal(additions.length, 14)
+assert.equal(additions.length, 50)
+assert.equal(scenarios.length, 100)
 assert.equal(bySlug.size, matched.length, 'Two cases use the same reference')
 assert.equal(
   new Set(scenarios.map((s) => s.id)).size,
@@ -118,7 +119,9 @@ const doc = [
     scenarios.length +
     ' independent workshop designs. The remaining ' +
     additions.length +
-    ' designs extend the catalog with additional enterprise use cases.',
+    ' designs extend the catalog with additional enterprise use cases. Together the tables list all ' +
+    scenarios.length * 3 +
+    ' studio paths.',
   '',
   'The [page inventory](page-index.csv) records the public routes. Each topic below matches the final segment of a public brief URL to the `reference` field in the [studio catalog](../src/catalog.ts). The [site review](reference-audit.md) explains the sign-in boundary and other limits of the inspection.',
   '',

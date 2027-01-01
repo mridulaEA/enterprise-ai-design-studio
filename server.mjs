@@ -1,4 +1,5 @@
-// Static preview for the compiled studio. No API, telemetry or user uploads.
+// Static assets with an optional same-origin, server-side design agent.
+import { handleAgent } from './agent.mjs'
 import { createServer } from 'node:http'
 import { readFileSync, readdirSync } from 'node:fs'
 import { extname } from 'node:path'
@@ -10,6 +11,7 @@ const types = {
   '.css': 'text/css; charset=utf-8',
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
 }
 for (const path of readdirSync(root, { recursive: true })) {
   const type = types[extname(path)]
@@ -21,12 +23,19 @@ const server = createServer((req, res) => {
   const file = files.get(url === '/' ? '/index.html' : url)
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; connect-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'",
+    "default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'",
   )
   res.setHeader('X-Content-Type-Options', 'nosniff')
-  res.setHeader('Referrer-Policy', 'no-referrer')
+  res.setHeader('Referrer-Policy', 'same-origin')
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
   res.setHeader('Cache-Control', 'no-store')
+  if (url === '/api/design') {
+    void handleAgent(req, res).catch(() => {
+      if (!res.headersSent) res.writeHead(500)
+      res.end()
+    })
+    return
+  }
   if (!['GET', 'HEAD'].includes(req.method)) {
     res.writeHead(405).end()
     return

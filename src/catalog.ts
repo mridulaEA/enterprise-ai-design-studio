@@ -1,3 +1,6 @@
+import { customScenarios } from './custom'
+import { industries } from './industries'
+
 /** Workloads and targets are workshop assumptions, not production observations. */
 export type Scenario = {
   id: string
@@ -21,6 +24,7 @@ export type Scenario = {
 }
 
 export const scenarios: Scenario[] = [
+  ...customScenarios(),
   // Enterprise workshop scenarios
   {
     id: 'knowledge',
@@ -1607,4 +1611,5 @@ export const scenarios: Scenario[] = [
       'Persist accepted changes with attribution and verify undo, reconnect and conflict behavior across sessions.',
     ],
   },
+  ...industries,
 ]

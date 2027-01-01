@@ -82,3 +82,13 @@ The monthly estimate budgets for all offered requests even if peak admission fai
 Family profiles approximate the online serving path. The calculation omits queue dynamics, retries, batching, cold starts, provider-specific token accounting, GPU utilization, model training, media processing, network egress, storage growth, migrations, staffing and taxes. Specialized scenarios such as retraining and fleet operation require separate lifecycle estimates. Staff review time, output quality and regulatory compliance cannot be inferred from capacity.
 
 For a pilot, use redacted traffic distributions and measured component timings. Compare predicted and measured demand, completion rate, tail latency and cost per successful task at equal load. Record the price date, region, contract tier, model version, benchmark window and remaining deviations. Repeat after each material change.
+
+## Cloud agnostic and hybrid choices
+
+All five deployment choices use the same underlying demand and inference rates. The [component map](../src/design.ts) changes the example services and boundary guidance. Model names describe a billing profile. Confirm regional hosting, residency and portability with suppliers.
+
+- **Cloud agnostic** adds a flat $45 per 30 days and 4 ms at the application layer, representing the assumed cost of a portable runtime.
+- **Hybrid** adds a private gateway assumption of $125 per 30 days plus $30 per million uncached requests. A backend call adds 24 ms to gateway time. Cache hits and confirmed refusals in the lab avoid this link delay. The example assumes that access control, original records and cache remain on the private side.
+- In the default knowledge case, 1.2 million monthly cache misses add $36 in variable link cost. The resulting hybrid estimate is $941 against the $780 Azure baseline. The cloud agnostic estimate is $825.
+
+[FinOps](../src/FinOps.tsx) divides the 30-day bill by offered requests adjusted for estimated peak loss and multiplies by 1,000. If every request fails, the cost per success is undefined. This stress assumption can overstate loss over the entire month. The [lab sample](experiments.md) separately allocates cost across all attempts.

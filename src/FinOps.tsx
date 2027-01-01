@@ -1,0 +1,346 @@
+import { useState } from 'react'
+import { Check, Download, Undo2 } from 'lucide-react'
+import type { Scenario } from './catalog'
+import { simulate, models, type Config } from './engine'
+import { details, download, fmt, partKeys, providers, time } from './design'
+import './finops.css'
+
+const money = (n: number) =>
+  n.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: n > 0 && n < 0.1 ? 5 : 2,
+  })
+const delta = (n: number) => (Math.abs(n) < 0.005 ? '$0.00' : (n > 0 ? '+' : '−') + money(Math.abs(n)))
+const scale = (n: number) => n.toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 2 })
+const swatches = ['--accent', '--blue', '--green', '--amber', '--red', '--subtle', '--brand', '--muted']
+
+type Props = { s: Scenario; c: Config; set: (patch: Partial<Config>) => void }
+
+export function FinOps({ s, c, set }: Props) {
+  const [previous, remember] = useState<Config | null>(null)
+  const [message, say] = useState('')
+  const demand = c.users * c.requests * c.load * 30
+  const quotes = providers.map((provider) => {
+    const result = simulate(s, { ...c, provider })
+    // A stress estimate. No distribution of off-peak error rates is available.
+    const successful = demand * Math.max(0, 1 - result.error / 100)
+    return { provider, result, successful, unit: successful > 0 ? (1000 * result.cost) / successful : null }
+  })
+  const current = quotes.find((x) => x.provider === c.provider)!
+  const r = current.result
+  const over = r.cost - c.budget
+  const used = (r.cost / c.budget) * 100
+  const max = Math.max(...quotes.map((x) => x.result.cost))
+  const names = details(s, c)
+  const parts = partKeys
+    .filter((k) => r.parts[k].cost > 0)
+    .sort((a, b) => r.parts[b].cost - r.parts[a].cost)
+  const options: { title: string; note: string; patch: Partial<Config> }[] = []
+  if (s.family !== 'ML' && c.output >= 80) {
+    const output = Math.floor(c.output * 0.8)
+    options.push({
+      title: 'Limit output to ' + fmt(output) + ' tokens',
+      patch: { output },
+      note: 'Check that shorter responses still contain required facts.',
+    })
+  }
+  if (s.family === 'RAG' && c.cache > 0 && c.cache < 60 && c.failure !== 'Cache offline') {
+    const cache = Math.min(60, c.cache + 10)
+    options.push({
+      title: 'Test a ' + cache + '% cache hit rate',
+      patch: { cache },
+      note: 'Verify reuse within the same tenant and access scope.',
+    })
+  }
+  const size = Math.max(
+    1,
+    Math.ceil(
+      (Math.max(...partKeys.filter((k) => k !== 'model').map((k) => r.parts[k].util)) * c.replicas) / 80,
+    ),
+  )
+  if (size < c.replicas)
+    options.push({
+      title: 'Run ' + size + ' service replica' + (size === 1 ? '' : 's'),
+      patch: { replicas: size },
+      note: 'Target at most 80% service use. Test failover before resizing.',
+    })
+  // Compare compatible billing profiles. A cheaper model still needs a quality review.
+  const cheaper = models
+    .filter((m) => m.ml === (s.family === 'ML') && m.name !== c.model)
+    .map((m) => ({ model: m.name, result: simulate(s, { ...c, model: m.name }) }))
+    .filter((x) => x.result.error === 0 && x.result.latency <= c.latency)
+    .sort((a, b) => a.result.cost - b.result.cost)[0]
+  if (cheaper && c.model !== 'MobileNetV3' && cheaper.model !== 'MobileNetV3')
+    options.push({
+      title: 'Benchmark ' + cheaper.model,
+      patch: { model: cheaper.model },
+      note: 'Validate model suitability and quality on the same evaluation set.',
+    })
+  const savings = options
+    .map((o) => ({ ...o, after: simulate(s, { ...c, ...o.patch }) }))
+    .filter(
+      (o) =>
+        o.after.cost < r.cost && o.after.error === 0 && o.after.util < 100 && o.after.latency <= c.latency,
+    )
+    .sort((a, b) => a.after.cost - b.after.cost)
+    .slice(0, 2)
+
+  function apply(patch: Partial<Config>) {
+    const next = simulate(s, { ...c, ...patch })
+    remember({ ...c })
+    say('Design updated. Monthly change ' + delta(next.cost - r.cost) + '.')
+    set(patch)
+  }
+
+  function exportCosts() {
+    const fields = [
+      'scenario',
+      'deployment',
+      'current',
+      'model',
+      'users_per_day',
+      'requests_per_user_day',
+      'peak_factor',
+      'input_tokens_per_call',
+      'output_tokens_per_call',
+      'latency_target_ms',
+      'demand_30d',
+      'peak_error_percent',
+      'expected_successes_30d_at_peak_error_rate',
+      'usd_per_1000_successes',
+      'monthly_usd',
+      'budget_usd',
+      'budget_used_percent',
+      'over_budget_usd',
+      'change_from_current_usd',
+      'p95_ms',
+      'peak_utilization_percent',
+      'fault',
+      'load',
+      'cache_hit_percent',
+      'replicas',
+      'quota',
+      'guardrails',
+      'failover',
+      ...partKeys.map((k) => k + '_usd'),
+    ]
+    const rows = quotes.map(({ provider, result: q, successful, unit }) => [
+      s.id,
+      provider,
+      provider === c.provider,
+      c.model,
+      c.users,
+      c.requests,
+      c.peak,
+      s.family === 'ML' ? '' : c.input,
+      s.family === 'ML' ? '' : c.output,
+      c.latency,
+      demand,
+      q.error.toFixed(6),
+      successful.toFixed(3),
+      unit?.toFixed(8) ?? '',
+      q.cost,
+      c.budget,
+      ((q.cost / c.budget) * 100).toFixed(3),
+      (q.cost - c.budget).toFixed(2),
+      (q.cost - r.cost).toFixed(2),
+      q.latency.toFixed(2),
+      q.util.toFixed(2),
+      c.failure,
+      c.load,
+      c.cache,
+      c.replicas,
+      c.quota,
+      c.guardrails,
+      c.failover,
+      ...partKeys.map((k) => q.parts[k].cost),
+    ])
+    const csv = [fields, ...rows]
+      .map((row) => row.map((value) => '"' + String(value).replaceAll('"', '""') + '"').join(','))
+      .join('\r\n')
+    download(s.id + '-finops.csv', csv + '\r\n', 'text/csv;charset=utf-8')
+  }
+
+  return (
+    <div className="finops">
+      <div className="fo-heading">
+        <div>
+          <strong>{s.title}</strong>
+          <small>
+            {c.model} · {fmt(c.load, 2)}× load · {c.failure === 'None' ? 'Normal conditions' : c.failure}
+          </small>
+        </div>
+        <button className="outline" onClick={exportCosts}>
+          <Download />
+          Export CSV
+        </button>
+      </div>
+      <div className="fo-summary">
+        <div>
+          <small>30-day estimate</small>
+          <b>{money(r.cost)}</b>
+          <small>
+            {c.provider} · {scale(demand)} requests
+          </small>
+        </div>
+        <div>
+          <small>Budget used · ${fmt(c.budget, 0)}</small>
+          <b className={over > 0 ? 'fo-negative' : ''}>{fmt(used)}%</b>
+          <small>
+            {money(Math.abs(over))} {over > 0 ? 'over budget' : 'remaining'}
+          </small>
+          <div className="fo-track">
+            <i
+              style={{
+                width: Math.min(100, used) + '%',
+                background: over > 0 ? 'var(--red)' : 'var(--green)',
+              }}
+            />
+          </div>
+        </div>
+        <div>
+          <small>Per 1,000 successes</small>
+          <b>{current.unit === null ? 'Unavailable' : money(current.unit)}</b>
+          <small>{scale(current.successful)} successful requests</small>
+        </div>
+      </div>
+      {r.error > 0 && (
+        <p className="fo-warning">
+          Peak errors affect {fmt(r.error, 2)}% of requests. Unit costs assume this rate lasts all month.
+          The estimate charges for all offered traffic.
+        </p>
+      )}
+      <section>
+        <h3>Deployment comparison</h3>
+        <div className="fo-comparison">
+          <div className="fo-row fo-labels">
+            <span>Deployment</span>
+            <span>Monthly</span>
+            <span>Per 1k successes</span>
+            <span>Change</span>
+            <span />
+          </div>
+          {quotes.map(({ provider, result: q, unit }) => {
+            const change = q.cost - r.cost
+            const selected = c.provider === provider
+            return (
+              <div key={provider} className={'fo-row' + (selected ? ' fo-active' : '')}>
+                <div className="fo-provider">
+                  <strong>{provider}</strong>
+                  <div className="fo-track">
+                    <i style={{ width: (q.cost / max) * 100 + '%' }} />
+                  </div>
+                </div>
+                <span>
+                  <small>Monthly</small>
+                  {money(q.cost)}
+                </span>
+                <span>
+                  <small>Per 1k successes</small>
+                  {unit === null ? 'Unavailable' : money(unit)}
+                </span>
+                <span className={change < 0 ? 'fo-positive' : change > 0 ? 'fo-negative' : ''}>
+                  <small>Change</small>
+                  {delta(change)}
+                </span>
+                {selected ? (
+                  <strong className="fo-selected">
+                    <Check size={15} />
+                    Current
+                  </strong>
+                ) : (
+                  <button
+                    className="outline"
+                    aria-label={'Use ' + provider}
+                    onClick={() => apply({ provider })}
+                  >
+                    Use
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <p>
+          Each row uses the same workload and model. Change is relative to {c.provider}. Unit cost divides
+          the monthly total by successful requests, then multiplies by 1,000.
+        </p>
+      </section>
+      {previous && (
+        <div className="fo-update">
+          <span role="status">{message}</span>
+          <button
+            className="ghost"
+            onClick={() => {
+              set(previous)
+              remember(null)
+            }}
+          >
+            <Undo2 />
+            Undo
+          </button>
+        </div>
+      )}
+      <section>
+        <h3>Cost breakdown</h3>
+        <div className="fo-bar" aria-hidden="true">
+          {parts.map((k, i) => (
+            <i
+              key={k}
+              style={{
+                width: (r.parts[k].cost / r.cost) * 100 + '%',
+                background: 'var(' + swatches[i] + ')',
+              }}
+            />
+          ))}
+        </div>
+        <div className="fo-legend">
+          {parts.map((k, i) => (
+            <div key={k}>
+              <i style={{ background: 'var(' + swatches[i] + ')' }} />
+              <span>{names[k][0]}</span>
+              <b>{money(r.parts[k].cost)}</b>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section>
+        <h3>Potential savings</h3>
+        {savings.length > 0 ? (
+          <div className="fo-options">
+            {savings.map((o) => (
+              <div key={o.title}>
+                <strong>{o.title}</strong>
+                <p>{o.note}</p>
+                <small>
+                  {money(o.after.cost)} per month · P95 {time(o.after.latency)}
+                </small>
+                <div className="fo-apply">
+                  <b className="fo-positive">Save {money(r.cost - o.after.cost)}/mo</b>
+                  <button
+                    className="outline"
+                    aria-label={'Apply ' + o.title}
+                    onClick={() => apply(o.patch)}
+                  >
+                    Apply
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p>
+            No tested adjustment lowered cost while meeting latency and capacity targets without errors.
+            Compare deployment estimates above.
+          </p>
+        )}
+        <p>
+          These projections use illustrative rates. Savings are estimated independently and may change after
+          each adjustment. Verify regional availability, contract terms, transition costs and quality before
+          deployment.
+        </p>
+      </section>
+    </div>
+  )
+}

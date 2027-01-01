@@ -2,6 +2,8 @@ import { createRoot } from 'react-dom/client'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   BookOpen,
+  FlaskConical,
+  WandSparkles,
   Bookmark,
   ChevronDown,
   CircleHelp,
@@ -58,6 +60,9 @@ import {
 } from './Controls'
 import { Graph, icons, colors, exportDiagram } from './Graph'
 import { ModelReview } from './ModelReview'
+import { Generator } from './Generator'
+import { remember } from './custom'
+import { Lab } from './Lab'
 import { Library, Path } from './Library'
 import '@fontsource-variable/inter/index.css'
 import '@fontsource-variable/space-grotesk/index.css'
@@ -137,6 +142,7 @@ function Modal({
 const pageLinks = [
   ['studio', 'Design studio', Workflow],
   ['scenarios', 'Scenarios', LayoutGrid],
+  ['lab', 'Simulation lab', FlaskConical],
   ['path', 'Learning path', Map],
 ] as const
 const tabs = [
@@ -209,6 +215,7 @@ function App() {
   }
   function restore(x: Design) {
     const v = validated(x)
+    if (v.custom && !remember(v.custom, scenarios)) warn(true)
     store('draft:' + v.id, v)
     put(v)
     select('diagram')
@@ -340,6 +347,9 @@ function App() {
           </div>
         ))}
       </div>
+      <a className="outline" href={'#/lab/' + s.id + '/observe'}>
+        Explore synthetic traces <ArrowRight />
+      </a>
       <h3>{r.healthy ? 'Within configured targets' : 'Design needs attention'}</h3>
       <p>
         {map[r.bottleneck][0]} has the highest capacity use at {fmt(r.util)}%.{' '}
@@ -368,7 +378,7 @@ function App() {
             {pageLinks.map(([id, title, Icon]) => (
               <a
                 key={id}
-                href={'#' + (id === 'studio' ? nav(s.id) : '/' + id)}
+                href={'#' + (id === 'studio' ? nav(s.id) : id === 'lab' ? '/lab/' + s.id : '/' + id)}
                 className={page === id ? 'active' : ''}
               >
                 <Icon />
@@ -377,6 +387,10 @@ function App() {
             ))}
           </nav>
           <div className="utilities">
+            <button className="ghost new-design" aria-label="New design" onClick={() => show('generate')}>
+              <WandSparkles />
+              <span>New design</span>
+            </button>
             <button
               className="ghost"
               aria-label="My designs"
@@ -409,6 +423,8 @@ function App() {
       )}
       {page === 'scenarios' ? (
         <Library />
+      ) : page === 'lab' ? (
+        <Lab key={s.id} {...settings} view={screen.view} advanced={() => show('advanced')} />
       ) : page === 'path' ? (
         <Path />
       ) : (
@@ -660,6 +676,12 @@ function App() {
               <b>{time(s.latency)}</b>
             </div>
           </div>
+          {d.custom && (
+            <>
+              <h3>{d.custom.origin} review</h3>
+              <p>{d.custom.review}</p>
+            </>
+          )}
           <h3>Success measure</h3>
           <p>{s.metric}.</p>
           <h3>Production risk</h3>
@@ -950,7 +972,7 @@ function App() {
                     restore(JSON.parse(await f.text()))
                   } catch {
                     showError('Invalid design file. Choose an exported JSON file.')
-                    e.target.value = ''
+                    if (e.target) e.target.value = ''
                   }
                 }}
               />
@@ -1021,6 +1043,11 @@ function App() {
           </div>
         </Modal>
       )}
+      {current === 'generate' && (
+        <Modal large title="New design" close={close}>
+          <Generator s={s} c={c} open={restore} />
+        </Modal>
+      )}
       {current === 'help' && (
         <Modal title="About Forma" close={close}>
           <p>
@@ -1037,6 +1064,12 @@ function App() {
             Peak demand is users × daily requests × load × peak factor ÷ 86,400. The estimate combines 30
             days of offered traffic with illustrative component rates. P95 is a latency approximation.
             Charts show responses to 48 sample loads. The simulation sends no external traffic.
+          </p>
+          <h3>Build a new design</h3>
+          <p>
+            The local planner ranks combinations using the simulator. Live agent mode, when configured on
+            the server, sends only the entered brief and constraints to the configured model on explicit
+            submission. Review all generated content.
           </p>
           <h3>Before a client review</h3>
           <p>

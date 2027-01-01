@@ -100,6 +100,7 @@ function Card({ s, progress }: { s: Scenario; progress: ReturnType<typeof progre
         <a href={studio(s) + '/brief'}>
           View brief <ArrowUpRight />
         </a>
+        <a href={'#/lab/' + s.id}>Simulate</a>
         <a href={studio(s)}>
           {progress.started ? 'Resume' : 'Open studio'} <ArrowRight />
         </a>
@@ -159,18 +160,19 @@ const synonyms: Record<string, string> = {
   quality: 'machine vision defects product inspection',
   imaging: 'radiology xray x-ray medical scans',
 }
-const index = scenarios.map((s) => ({
-  s,
-  title: words(s.title),
-  fields: words([s.family, s.industry, s.source, s.action, s.reference, synonyms[s.id]].join(' ')),
-  content: words([s.brief, ...s.stages].join(' ')),
-}))
+const buildIndex = () =>
+  scenarios.map((s) => ({
+    s,
+    title: words(s.title),
+    fields: words([s.family, s.industry, s.source, s.action, s.reference, synonyms[s.id]].join(' ')),
+    content: words([s.brief, ...s.stages].join(' ')),
+  }))
 
 function match(input: string) {
   const terms = words(input)
   const related = new Set(equivalents.filter((group) => group.some((t) => terms.has(t))).flat())
   // Iterate over the bounded catalog vocabulary even for large notebooks.
-  return index
+  return buildIndex()
     .map(({ s, title, fields, content }) => {
       let score = 0
       const reasons: string[] = []
@@ -325,7 +327,11 @@ export function Library() {
   const [matcher, toggle] = useState(false)
   const { family, industry, level, status, search } = filters
   const progress = useMemo(() => new Map(scenarios.map((s) => [s.id, progressFor(s)])), [])
+  const [scope, selectScope] = useState('All designs')
   const visible = scenarios.filter((s) => {
+    if (scope === 'Reference topics' && !s.reference) return false
+    if (scope === 'Enterprise additions' && (s.reference || s.id.startsWith('custom-'))) return false
+    if (scope === 'My scenarios' && !s.id.startsWith('custom-')) return false
     const { count, done, started } = progress.get(s.id)!
     const matches = [!started, started && !done, done, count === 5]
     const corpus = [s.title, s.brief, s.family, s.source, s.action, s.industry, s.reference]
@@ -415,11 +421,27 @@ export function Library() {
             {name}
           </button>
         ))}
+        <select
+          className="scope"
+          aria-label="Catalog"
+          value={scope}
+          onChange={(e) => selectScope(e.target.value)}
+        >
+          {['All designs', 'Reference topics', 'Enterprise additions', 'My scenarios'].map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
         <span role="status">
           {visible.length} of {scenarios.length}
         </span>
         {filters !== defaults && (
-          <button className="lib-reset" onClick={() => setFilters(defaults)}>
+          <button
+            className="lib-reset"
+            onClick={() => {
+              setFilters(defaults)
+              selectScope('All designs')
+            }}
+          >
             Clear filters <X />
           </button>
         )}
@@ -435,7 +457,13 @@ export function Library() {
           <ListFilter />
           <h2>No scenarios found</h2>
           <p>Try another search term or clear the filters.</p>
-          <button className="outline" onClick={() => setFilters(defaults)}>
+          <button
+            className="outline"
+            onClick={() => {
+              setFilters(defaults)
+              selectScope('All designs')
+            }}
+          >
             Clear all filters
           </button>
         </div>
@@ -446,7 +474,15 @@ export function Library() {
 
 const intents: Record<string, string[]> = {
   'Learn the basics': ['starter', 'leave', 'pdf', 'lectures', 'valuation', 'knowledge'],
-  'Design an application': ['knowledge', 'commerce', 'analytics', 'travel', 'claims', 'supply', 'reception'],
+  'Design an application': [
+    'knowledge',
+    'commerce',
+    'analytics',
+    'travel',
+    'claims',
+    'supply',
+    'reception',
+  ],
   'Run a shared platform': ['model-ops', 'serving', 'failover', 'tuning', 'prompts', 'data-quality'],
   'Lead an architecture review': ['compliance', 'banking', 'credit', 'security', 'procurement', 'invoices'],
 }

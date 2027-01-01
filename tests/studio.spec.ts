@@ -72,7 +72,7 @@ test('save, compare, restore and round-trip exported design', async ({ page }) =
   await expect(page.getByLabel('Cloud provider')).toHaveValue('AWS')
 })
 test('all studio, walk and brief routes render with distinct scenarios', async ({ page }) => {
-  test.setTimeout(120000)
+  test.setTimeout(240000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto('/')

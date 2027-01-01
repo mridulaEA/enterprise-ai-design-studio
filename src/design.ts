@@ -1,15 +1,28 @@
+import { readCustom, type Custom } from './custom'
 import { scenarios, type Scenario } from './catalog'
 import { defaults, models, simulate, type Config, type Part } from './engine'
 
 export type Result = ReturnType<typeof simulate>
-export type Design = { id: string; config: Config; checks: Record<string, string>; achieved: number[] }
+export type Design = {
+  custom?: Custom
+  id: string
+  config: Config
+  checks: Record<string, string>
+  achieved: number[]
+}
 export type Saved = Design & { name: string; savedAt: string }
-export const fresh = (s: Scenario): Design => ({ id: s.id, config: defaults(s), checks: {}, achieved: [] })
+export const fresh = (s: Scenario): Design => ({
+  ...(s.id.startsWith('custom-') ? { custom: readCustom(s) } : {}),
+  id: s.id,
+  config: defaults(s),
+  checks: {},
+  achieved: [],
+})
 export const fmt = (num: number, maximumFractionDigits = 1) =>
   num.toLocaleString('en-US', { maximumFractionDigits })
 export const usd = (n: number) => '$' + fmt(n, n < 10 ? 2 : 0)
 export const time = (n: number) => (n >= 1000 ? fmt(n / 1000, 2) + ' s' : fmt(n, 0) + ' ms')
-export const providers = ['Azure', 'AWS', 'GCP'] as const
+export const providers = ['Azure', 'AWS', 'GCP', 'Cloud agnostic', 'Hybrid'] as const
 export const failures = ['None', 'Traffic spike', 'Model outage', 'Slow database', 'Cache offline'] as const
 export const fields = {
   users: ['Daily users', 1, 1000000000],
@@ -36,7 +49,8 @@ export const partKeys: Part[] = [
   'monitor',
 ]
 export function details(s: Scenario, c: Config) {
-  const vendor = (...names: string[]) => names[providers.indexOf(c.provider)]
+  const vendor = (...names: [string, string, string, string, string]) =>
+    names[providers.indexOf(c.provider)]
   const isML = s.family === 'ML'
   const pattern = {
     RAG: ['RAG orchestrator', 'Hybrid retrieval', 'Vector index'],
@@ -55,25 +69,27 @@ export function details(s: Scenario, c: Config) {
     ],
     gateway: [
       'API gateway',
-      vendor('API Management', 'API Gateway', 'Cloud Endpoints'),
+      vendor('API Management', 'API Gateway', 'Cloud Endpoints', 'Envoy', 'Private link'),
       'Validate the caller and enforce a tenant-specific rate limit. Reject excess traffic with a retry interval.',
       'Bound request sizes and isolate client quotas.',
     ],
     identity: [
       'Identity',
-      vendor('Microsoft Entra ID', 'Amazon Cognito', 'Identity Platform'),
+      vendor('Microsoft Entra ID', 'Amazon Cognito', 'Identity Platform', 'OIDC broker', 'Federated IAM'),
       s.stages[0],
       'Use short-lived tokens, verify the audience and fetch current entitlements.',
     ],
     app: [
       pattern[0],
-      vendor('Container Apps', 'AWS Fargate', 'Cloud Run'),
+      vendor('Container Apps', 'AWS Fargate', 'Cloud Run', 'Kubernetes', 'Private cluster'),
       s.stages[2],
       pattern[1] + ' should run with scoped credentials, deadlines and bounded retries.',
     ],
     guard: [
       'Guardrails',
-      c.guardrails ? vendor('Content Safety', 'Bedrock Guardrails', 'Model Armor') : 'Bypassed',
+      c.guardrails
+        ? vendor('Content Safety', 'Bedrock Guardrails', 'Model Armor', 'Policy engine', 'Local DLP')
+        : 'Bypassed',
       'Apply data loss prevention, validate inputs and verify outputs before release. ' + s.risk,
       'Route ambiguous cases to a human. Keep deterministic permissions outside the model.',
     ],
@@ -86,26 +102,35 @@ export function details(s: Scenario, c: Config) {
     data: [
       pattern[2],
       isML
-        ? vendor('Azure ML', 'SageMaker', 'Vertex AI')
+        ? vendor('Azure ML', 'SageMaker', 'Vertex AI', 'Feature service', 'Private features')
         : s.family === 'RAG'
-          ? vendor('Azure AI Search', 'OpenSearch', 'Vertex AI Search')
-          : vendor('Azure Storage', 'Amazon S3', 'Cloud Storage'),
+          ? vendor('Azure AI Search', 'OpenSearch', 'Vertex AI Search', 'pgvector', 'Private index')
+          : vendor('Azure Storage', 'Amazon S3', 'Cloud Storage', 'Object storage', 'Private storage'),
       s.source + '. ' + s.stages[1],
       'Enforce retention, tenant filters and encryption at the data layer.',
     ],
     cache: [
       'Cache',
-      vendor('Azure Redis', 'ElastiCache', 'Memorystore'),
+      vendor('Azure Redis', 'ElastiCache', 'Memorystore', 'Valkey', 'Private cache'),
       'Reuse eligible results only within the same tenant, permissions, source revision and model version.',
       'Purge stale entries after access changes. Do not cache actions or sensitive responses.',
     ],
     monitor: [
       'Monitoring',
-      vendor('Azure Monitor', 'CloudWatch', 'Cloud Monitoring'),
+      vendor('Azure Monitor', 'CloudWatch', 'Cloud Monitoring', 'OpenTelemetry', 'Private collector'),
       s.stages[3],
       'Define alert ownership and sample redacted traces. ' + s.test,
     ],
   }
+  if (c.provider === 'Hybrid') {
+    tech.gateway[2] +=
+      ' Keep source records, entitlements and caches in the private zone. Only minimized, policy-checked requests may cross the link to the hosted endpoint.'
+    tech.model[3] +=
+      ' Check that hosted inference is allowed for this data class. Test private-link failure before release.'
+  }
+  if (c.provider === 'Cloud agnostic')
+    tech.app[3] +=
+      ' Keep the inference API portable and prove the same workload can run in a second environment.'
   return tech
 }
 
@@ -170,7 +195,9 @@ export function goals(s: Scenario, c: Config, r: Result) {
 export function validated(raw: unknown): Design {
   if (!raw || typeof raw !== 'object') throw Error('Expected a design file.')
   const d = raw as Design
-  const s = scenarios.find((x) => x.id === d.id)
+  const created = d.custom ? readCustom(d.custom) : undefined
+  if (created && created.id !== d.id) throw Error('Invalid custom scenario ID')
+  const s = scenarios.find((x) => x.id === d.id) ?? created
   if (!s || !d.config) throw Error('Unknown scenario or invalid design file.')
   const c = d.config
   const cfg = defaults(s)
@@ -207,7 +234,7 @@ export function validated(raw: unknown): Design {
     if (typeof note === 'string' && note.trim()) checks[i] = note.slice(0, 500)
   })
   const achieved = [0, 1, 2, 3, 4].filter((n) => Array.isArray(d.achieved) && d.achieved.includes(n))
-  return { id: s.id, config: cfg, checks, achieved }
+  return { ...fresh(s), config: cfg, checks, achieved }
 }
 export function download(name: string, content: string, type = 'text/plain') {
   const a = document.createElement('a')
@@ -227,25 +254,26 @@ export function report(s: Scenario, d: Design) {
       .replace(/[\r\n]/g, ' ')
       .replace(/[\\[\]*_!|]/g, '\\$&')
   return [
-    '# ' + s.title,
+    '# ' + note(s.title),
     '',
     'Design review • ' + new Date().toISOString().slice(0, 10),
     '',
-    s.brief,
+    note(s.brief),
     '',
-    s.family + ' · ' + s.industry + ' · ' + s.level,
+    s.family + ' · ' + note(s.industry) + ' · ' + s.level,
     '',
     '## Success and risk',
     '',
-    s.metric + '.',
+    note(s.metric) + '.',
     '',
-    s.risk,
+    note(s.risk),
     '',
-    s.test,
+    note(s.test),
     '',
     '## Proposed flow',
     '',
-    ...s.stages.flatMap((x, i) => [i + 1 + '. ' + x, '']),
+    ...s.stages.flatMap((x, i) => [i + 1 + '. ' + note(x), '']),
+    ...(d.custom ? ['## Design rationale', '', note(d.custom.review), ''] : []),
     '## Simulation',
     '',
     'Illustrative 30-day USD forecast. No traffic was sent. Confirm supplier prices, regional availability and measured service levels before approval.',

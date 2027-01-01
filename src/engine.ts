@@ -7,7 +7,7 @@ export type Config = {
   requests: number
   load: number
   model: string
-  provider: 'Azure' | 'AWS' | 'GCP'
+  provider: 'Azure' | 'AWS' | 'GCP' | 'Cloud agnostic' | 'Hybrid'
   failure: 'None' | 'Model outage' | 'Slow database' | 'Traffic spike' | 'Cache offline'
   cache: number
   replicas: number
@@ -46,7 +46,7 @@ const profiles = {
   'Generative AI': { calls: 1, reads: 1, input: 1800, output: 700, peak: 15, cache: 5 },
 }
 
-const providerFactors = { Azure: 1, AWS: 1.04, GCP: 0.96 }
+const providerFactors = { Azure: 1, AWS: 1.04, GCP: 0.96, 'Cloud agnostic': 1, Hybrid: 1 }
 const preferredModels: Partial<Record<string, string>> = {
   quality: 'MobileNetV3',
   fraud: 'LightGBM',
@@ -180,6 +180,15 @@ export function simulate(s: Scenario, c: Config) {
     for (const key of keys) if (key !== 'model') parts[key].ms *= 0.15
   }
   const peakPart = (list: Part[]) => list.reduce((a, b) => (parts[b].util > parts[a].util ? b : a))
+  // Portability has a platform cost. A hybrid design also needs a private link.
+  // Add the link delay after scaling colocated ML timings.
+  if (c.provider === 'Hybrid') {
+    parts.gateway.cost = cents(parts.gateway.cost + 125 + 30 * volume * miss)
+    if (tailUsesBackend) parts.gateway.ms += 24
+  } else if (c.provider === 'Cloud agnostic') {
+    parts.app.cost = cents(parts.app.cost + 45)
+    parts.app.ms += 4
+  }
   const front = peakPart(keys.filter((key) => key !== 'model' && key !== 'data'))
   const bottleneck = peakPart(keys)
   const util = parts[bottleneck].util
