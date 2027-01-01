@@ -12,7 +12,7 @@ import { aw, az, free, gc, guess, modelRows, modelSource, modelsReadOn } from '.
 const all: Target[] = ['aws', 'azure', 'gcp', 'hybrid', 'neutral']
 const q = {
   ecs: 'https://docs.aws.amazon.com/general/latest/gr/ecs-service.html',
-  run: 'https://cloud.google.com/run/quotas',
+  run: 'https://docs.cloud.google.com/run/quotas',
   textract: 'https://docs.aws.amazon.com/general/latest/gr/textract.html',
   transcribe: 'https://docs.aws.amazon.com/general/latest/gr/transcribe.html',
   bedrock: 'https://docs.aws.amazon.com/general/latest/gr/bedrock.html',
@@ -20,7 +20,7 @@ const q = {
   di: 'https://learn.microsoft.com/en-us/azure/ai-services/document-intelligence/service-limits',
   speech: 'https://learn.microsoft.com/en-us/azure/ai-services/speech-service/speech-services-quotas-and-limits',
   cognito: 'https://docs.aws.amazon.com/cognito/latest/developerguide/quotas.html',
-  docai: 'https://cloud.google.com/document-ai/quotas',
+  docai: 'https://docs.cloud.google.com/document-ai/quotas',
 }
 const line = (what: string, qty: string, price: Price, freeQty?: number): PriceLine => ({ what, qty, price, ...(freeQty ? { free: freeQty } : {}) })
 const product = (id: string, name: string, vendor: string, kind: Kind, targets: Target[], blurb: string, ms: string, price: PriceLine[], rest: Partial<Product> = {}): Product =>

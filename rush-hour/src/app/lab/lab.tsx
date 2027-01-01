@@ -7,7 +7,7 @@ import { canUndo, designCode, setSlot, startAgain, store, undo, useStore } from 
 import { LineList, loads, TransitMap } from '../map.tsx'
 import { geometry } from '../mapgeo.ts'
 import { href, swap, useRoute } from '../route.ts'
-import { Bar, Choice, Copy, cx, Fact, Pick, Platform, Slide, Status, still, Switch, Tabs } from '../ui.tsx'
+import { Bar, Choice, Copy, cx, Fact, framed, Pick, Platform, Slide, Status, still, Switch, Tabs } from '../ui.tsx'
 import { useChallenges, useLab, type Lab } from './use.ts'
 import { RunTab } from './run.tsx'
 import { LimitsTab } from './limits.tsx'
@@ -47,7 +47,7 @@ export function LabPage({ id }: { id: string }) {
     </header>
     <section className="stage" aria-label="The system">
       <div className="track">
-        <div className="viewas"><Choice label="View" hide value={list ? 'list' : 'map'} options={[['map', 'Map'], ['list', 'List']] as const} onChange={(v) => store.set({ list: v === 'list' })} />{moment && <output className="clock">{clock(moment.t, run.seconds)}</output>}<div className="row tight tools"><button type="button" className="quiet" disabled={!canUndo(id)} onClick={() => undo(id)}>Undo</button><button type="button" className="quiet" onClick={() => startAgain(id)}>Start again</button><Copy text={() => shareText(id)}>Copy link</Copy></div></div>
+        <div className="viewas"><Choice label="View" hide value={list ? 'list' : 'map'} options={[['map', 'Map'], ['list', 'List']] as const} onChange={(v) => store.set({ list: v === 'list' })} />{moment && <output className="clock">{clock(moment.t, run.seconds)}</output>}<div className="row tight tools"><button type="button" className="quiet" disabled={!canUndo(id)} onClick={() => undo(id)}>Undo</button><button type="button" className="quiet" onClick={() => startAgain(id)}>Start again</button><Copy text={() => shareText(id)}>{framed ? 'Copy design code' : 'Copy link'}</Copy></div></div>
         {list ? <LineList {...map} /> : <div className="scroll mapbox"><TransitMap {...map} label={`Map of ${s.title} on ${TARGETS[design.target]}. Choose a station to inspect it.`} /></div>}
       </div>
       {pick && p.parts[pick] && <aside aria-label="The station you chose" className={geometry(p).at[pick]![0] > geometry(p).w * 0.6 ? 'left' : ''}><Station lab={lab} id={pick} close={() => setPick(undefined)} /></aside>}
@@ -71,8 +71,7 @@ export function LabPage({ id }: { id: string }) {
 export const clock = (t: number, all: number) => (all > 5400 ? `${Math.floor(t / 3600)}:${String(Math.floor((t % 3600) / 60)).padStart(2, '0')} h` : all > 120 ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}` : `${t.toFixed(0)} s`)
 function shareText(id: string): string {
   const hash = `#open--${designCode(id)}`
-  let framed = true
-  try { framed = self !== top } catch { /* a frame on another site */ }
+  // Inside a hosted frame the page cannot see its own address, so it gives the code to paste under “Take it away”.
   return framed ? hash : `${location.href.split('#')[0]}${hash}`
 }
 

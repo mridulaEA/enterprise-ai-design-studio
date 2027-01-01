@@ -6,11 +6,11 @@
     "anthropic-limits": "https://platform.claude.com/docs/en/api/rate-limits",
     "bedrock": "https://aws.amazon.com/bedrock/pricing/",
     "bedrock-limits": "https://docs.aws.amazon.com/general/latest/gr/bedrock.html",
-    "openai": "https://platform.openai.com/docs/pricing",
-    "openai-limits": "https://platform.openai.com/docs/guides/rate-limits",
-    "azure": "https://prices.azure.com/api/retail/prices",
-    "azure-limits": "https://learn.microsoft.com/en-us/azure/ai-foundry/openai/quotas-limits",
-    "google": "https://ai.google.dev/gemini-api/docs/pricing"
+    "openai": "https://developers.openai.com/api/docs/pricing",
+    "openai-limits": "https://developers.openai.com/api/docs/guides/rate-limits",
+    "azure": "https://azure.microsoft.com/en-us/pricing/details/azure-openai/",
+    "azure-limits": "https://learn.microsoft.com/en-us/azure/foundry/openai/quotas-limits",
+    "google": "https://aistudio.google.com/docs/pricing"
   },
   "models": {
     "bedrock-haiku-5-5": {

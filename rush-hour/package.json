@@ -16,7 +16,9 @@
     "test:watch": "vitest",
     "validate": "node scripts/validate.ts",
     "simulate": "node scripts/simulate.ts",
-    "prices:refresh": "node scripts/refresh-prices.mjs"
+    "prices:refresh": "node scripts/refresh-prices.mjs",
+    "offline": "npm run build && node scripts/offline.mjs",
+    "check": "npm run validate && npm run test && npm run build"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^6.0.1",

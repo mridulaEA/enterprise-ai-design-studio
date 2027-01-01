@@ -21,6 +21,62 @@ const json = async (url) => {
   return r.json()
 }
 
+/** The page a person can read for each price. The numbers themselves come from the price files. */
+const AWS_PAGE = {
+  'AmazonS3': 's3/pricing',
+  'AmazonBedrock': 'bedrock/pricing',
+  'AmazonSageMaker': 'sagemaker/ai/pricing',
+  'AmazonECS': 'fargate/pricing',
+  'AmazonDynamoDB': 'dynamodb/pricing',
+  'AmazonKinesis': 'kinesis/data-streams/pricing',
+  'awswaf': 'waf/pricing',
+  'AWSELB': 'elasticloadbalancing/pricing',
+  'awskms': 'kms/pricing',
+  'AWSLambda': 'lambda/pricing',
+  'AWSSecretsManager': 'secrets-manager/pricing',
+  'transcribe': 'transcribe/pricing',
+  'AmazonTextract': 'textract/pricing',
+  'AmazonES': 'opensearch-service/pricing',
+  'AmazonApiGateway': 'api-gateway/pricing',
+  'AmazonAthena': 'athena/pricing',
+  'AmazonCognito': 'cognito/pricing',
+  'AmazonCloudWatch': 'cloudwatch/pricing',
+  'AWSIoT': 'iot-core/pricing',
+  'AmazonNeptune': 'neptune/pricing',
+  'AmazonRDS': 'rds/postgresql/pricing',
+  'AmazonStates': 'step-functions/pricing',
+  'AWSQueueService': 'sqs/pricing',
+  'AmazonPolly': 'polly/pricing',
+  'AmazonElastiCache': 'elasticache/pricing',
+  'AmazonBedrockFoundationModels': 'bedrock/pricing'
+}
+const AZURE_PAGE = {
+  'Azure OpenAI GPT6': 'azure-openai',
+  'Azure OpenAI': 'azure-openai',
+  'Azure Container Apps': 'container-apps',
+  'General Block Blob v2': 'storage/blobs',
+  'Azure Document Intelligence': 'document-intelligence',
+  'Event Hubs': 'event-hubs',
+  'Flex Consumption': 'functions',
+  'Service Bus': 'service-bus',
+  'Azure AI Search': 'search',
+  'Azure Speech': 'speech',
+  'NCads A100 v4 Series Linux': 'virtual-machines/linux',
+  'API Management': 'api-management',
+  'Azure Cosmos DB': 'cosmos-db/serverless',
+  'Azure Cosmos DB serverless': 'cosmos-db/serverless',
+  'Virtual Machines Dsv5 Series': 'virtual-machines/linux',
+  'Virtual Machines NDsr H100 v5 Series': 'virtual-machines/linux',
+  'IoT Hub': 'iot-hub',
+  'Key Vault': 'key-vault',
+  'Log Analytics': 'monitor',
+  'Logic Apps': 'logic-apps',
+  'Azure Database for PostgreSQL Flexible Server General Purpose Ddsv5 Series Compute': 'postgresql/flexible-server',
+  'Azure Managed Redis - Balanced': 'managed-redis',
+  'Content Safety': 'content-safety',
+  'Azure Synapse Analytics Serverless SQL Pool': 'synapse-analytics'
+}
+
 /* ---------------------------------- AWS ---------------------------------- */
 // [id, service file, usage type without its region prefix, what it is, per, filter on other attributes, tier]
 const AWS = [
@@ -96,7 +152,7 @@ async function aws() {
           const dims = Object.values(term.priceDimensions).sort((x, y) => Number(x.beginRange || 0) - Number(y.beginRange || 0))
           const usd = Number(dims[Math.min(tier, dims.length - 1)].pricePerUnit.USD)
           if (!(usd > 0)) continue
-          items[id] ??= { what, per, source: `https://aws.amazon.com/`, file: service }
+          items[id] ??= { what, per, source: `https://aws.amazon.com/${AWS_PAGE[service] ? `${AWS_PAGE[service]}/` : ''}`, file: service }
           items[id][area] = usd
           break
         }
@@ -171,7 +227,7 @@ async function azure() {
           if (f !== filter) continue
           const hit = rows.filter((i) => i.meterName.toLowerCase() === meter.toLowerCase() && i.retailPrice > 0 && (!test || test(i))).sort((a, b) => a.tierMinimumUnits - b.tierMinimumUnits)[0]
           if (!hit) continue
-          items[id] ??= { what, per, source: 'https://prices.azure.com/api/retail/prices', file: hit.productName }
+          items[id] ??= { what, per, source: `https://azure.microsoft.com/en-us/pricing/${AZURE_PAGE[hit.productName] ? `details/${AZURE_PAGE[hit.productName]}/` : ''}`, file: hit.productName }
           items[id][area] = Number((hit.retailPrice / divide / units).toPrecision(8))
         }
       }))
