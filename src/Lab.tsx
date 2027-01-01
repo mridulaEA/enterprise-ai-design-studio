@@ -218,7 +218,8 @@ export function Lab({ s, c, set, view, advanced }: { view?: string; advanced: ()
   const failed = rows.filter((r) => !r.passed)
   const options = scenarios.filter((x) => group === 'All industries' || x.industry === group)
   const chooseCase = (item: Scenario) => {
-    location.hash = path(item, mode)
+    const live = location.hash.split('/')[3]
+    location.hash = path(item, labs.find(([id]) => id === live)?.[0] || mode)
   }
   const selectTrace = (id: string) => {
     mark(id)

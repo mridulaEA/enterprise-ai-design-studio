@@ -10,6 +10,7 @@ const limits = { users: 1_000_000_000, requests: 1_000_000, budget: 1_000_000_00
 const lengths = { title: 100, brief: 600, source: 120, action: 120, metric: 360, risk: 360, test: 360 }
 const contextLimits = { title: 150, source: 180, action: 180, metric: 1000, risk: 1000, test: 1000 }
 const starts = []
+const buckets = new Map()
 let active = 0
 
 const specialistIds = specialists.join(' ')
@@ -167,8 +168,28 @@ function sameOrigin(req) {
   const { host, origin, 'sec-fetch-site': site } = req.headers
   if (site && site !== 'same-origin' && !(site === 'none' && req.method === 'GET')) return false
   if (!origin) return req.method === 'GET'
-  const scheme = req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'
+  const allowed = process.env.FORMA_ALLOWED_ORIGIN?.trim()
+  if (allowed) {
+    try {
+      const parsed = new URL(allowed)
+      if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && origin === parsed.origin)
+        return true
+    } catch {}
+  }
+  const forwarded = String(req.headers['x-forwarded-proto'] ?? '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase()
+  const scheme = req.socket.encrypted || forwarded === 'https' ? 'https' : 'http'
   return Boolean(host) && origin === scheme + '://' + host
+}
+
+function principalKey(req) {
+  for (const header of ['x-auth-request-user', 'x-forwarded-user', 'x-amzn-oidc-identity']) {
+    const raw = req.headers[header]
+    if (typeof raw === 'string' && /^[\x21-\x7e]{1,128}$/.test(raw.trim())) return header + ':' + raw.trim()
+  }
+  return 'default'
 }
 
 function exact(value, keys) {
@@ -325,11 +346,20 @@ export async function handleAgent(req, res) {
 
   const now = Date.now()
   while (starts.length && starts[0] <= now - 60_000) starts.shift()
-  if (active >= 2 || starts.length >= 12) {
+  for (const [k, b] of buckets) {
+    while (b.starts.length && b.starts[0] <= now - 60_000) b.starts.shift()
+    if (!b.active && !b.starts.length) buckets.delete(k)
+  }
+  const caller = principalKey(req)
+  const bucket = buckets.get(caller) ?? { active: 0, starts: [] }
+  if (bucket.active >= 2 || bucket.starts.length >= 12 || active >= 8 || starts.length >= 48) {
     res.setHeader('Retry-After', '60')
     return fail(429, 'Design capacity reached. Try again in one minute.')
   }
   starts.push(now)
+  bucket.starts.push(now)
+  bucket.active++
+  buckets.set(caller, bucket)
   active++
   const stop = new AbortController()
   const deadline = AbortSignal.timeout(90_000)
@@ -371,6 +401,8 @@ export async function handleAgent(req, res) {
       res.end()
     } else fail(timedOut ? 504 : 502, error)
   } finally {
+    bucket.active--
+    if (!bucket.active && !bucket.starts.length) buckets.delete(caller)
     active--
     stop.abort()
   }

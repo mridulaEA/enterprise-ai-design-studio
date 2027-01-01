@@ -295,7 +295,7 @@ export const store = {
   },
   /** What this browser holds, as entries that can travel. */
   work: () => split(state),
-  /** Brings in work from a file, another device or an account. The newer copy of each system stays. */
+  /** Brings in work from a file or another device. The newer copy of each system stays. */
   take(w: Work) {
     const was = state.slots
     state = join(state, newest(split(state), w))
@@ -488,7 +488,7 @@ export function openCode(code: string): string | null {
   }
 }
 
-/** A hosted page is told by its viewer whether to be light or dark. Anywhere else, the person may choose. */
+/** Light or dark follows the device, unless the person has chosen. */
 export function dress() {
   const root = document.documentElement
   if (state.theme !== 'auto') {

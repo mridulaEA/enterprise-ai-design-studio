@@ -1,0 +1,68 @@
+name: Studio CI
+
+# Verifies Forma (root studio) on every change and can build the combined Forma + Rush Hour Pages bundle on demand.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['rush-hour/**']
+  pull_request:
+    paths-ignore: ['rush-hour/**']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish combined Forma + Rush Hour site via GitHub Pages Actions
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run coverage -- --check
+      - run: npm run architectures -- --check
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
+      - run: npm run check:pages
+      - if: github.event_name == 'workflow_dispatch' && inputs.publish
+        name: Build Rush Hour into dist-pages/rush-hour
+        run: |
+          npm --prefix rush-hour ci
+          npm --prefix rush-hour run check
+          cp -R rush-hour/dist dist-pages/rush-hour
+      - if: github.event_name == 'workflow_dispatch' && inputs.publish
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-pages
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4

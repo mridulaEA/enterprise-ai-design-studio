@@ -1440,6 +1440,9 @@ summary {
   .top .utilities {
     gap: 0;
   }
+  .top .suite-link {
+    display: none;
+  }
   .lib-actions a svg {
     display: none;
   }

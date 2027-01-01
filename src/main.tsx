@@ -447,6 +447,12 @@ function App() {
               <FolderOpen />
               <span>My designs</span>
             </button>
+            {import.meta.env.MODE === 'pages' && (
+              <a className="ghost suite-link" aria-label="Rush Hour studio" href="./rush-hour/">
+                <ArrowRight />
+                <span>Rush Hour</span>
+              </a>
+            )}
             <span className="divider" />
             <button
               className="icon"
@@ -1183,6 +1189,15 @@ function App() {
             external endpoints. Sign-off, identity integration and actual load tests happen outside this
             studio. Use synthetic data only. Drafts, personal paths and snapshots are stored locally.
           </p>
+          {import.meta.env.MODE === 'pages' && (
+            <>
+              <h3>Companion studio</h3>
+              <p>
+                Open <a href="./rush-hour/">Rush Hour</a> for transit-map discrete-event queueing, 163
+                scenarios, multi-cloud Terraform exports and on-call incident drills.
+              </p>
+            </>
+          )}
         </Modal>
       )}
       {message && (

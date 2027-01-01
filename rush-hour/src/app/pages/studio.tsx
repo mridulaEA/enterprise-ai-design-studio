@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { drawingFrom, LINE_OF, problems, type Drawing, type Node } from '../../engine/canvas.ts'
 import { readCode } from '../../engine/codeimport.ts'
 import { describe } from '../../engine/describe.ts'
@@ -15,7 +15,7 @@ import { fromAddress, fromDrop, fromList, HOSTED, readAll } from '../files.ts'
 import { X, Y, rounded } from '../mapgeo.ts'
 import { go, href, swap } from '../route.ts'
 import { addMine, dropMine, store, useStore } from '../store.ts'
-import { canPickFolder, cx, FilePick, hosted, host, LINES, Number_, Pick, Slide, Status, Switch, Table, Tabs } from '../ui.tsx'
+import { canPickFolder, cx, FilePick, LINES, Number_, Pick, Slide, Status, Switch, Table, Tabs } from '../ui.tsx'
 
 const TABS = [{ id: 'describe', name: 'Describe it' }, { id: 'code', name: 'Read my code' }, { id: 'draw', name: 'Draw it' }, { id: 'estimate', name: 'Practise an interview' }] as const
 export function Studio({ tab }: { tab: string }) {
@@ -35,26 +35,16 @@ const why = (e: unknown, other: string) => (e instanceof Unreadable ? e.message 
 
 /* ------------------------------ In words --------------------------------- */
 const EXAMPLES = ['A phone assistant for our insurance customers in Germany. About 12,000 calls a day. It must answer within 2 seconds, pass anything about injuries to a person, and update the claims system. We run on Azure.', 'An assistant for 4,500 employees that answers questions from our HR policies, with sources. It must not show managers why someone is on sick leave.', 'Automatically extract fields from 200k invoices a month and post them to SAP. We have our own data centre. Anything above $10,000 needs approval.']
-interface Written { title?: string; line?: string; who?: string; worst?: string; systems?: string[]; evals?: { what: string; target: number; now: number }[]; questions?: string[] }
 interface Brief { name: string; kind: Doc['kind']; pages: number; note?: string; asks: Ask[] }
 function Describe() {
   const [brief, setBrief] = useState<Brief | null>(null), [off, setOff] = useState<ReadonlySet<string>>(new Set()), [all, setAll] = useState(false), [said, setSaid] = useState(''), [over, setOver] = useState(false)
   const [text, setText] = useState(EXAMPLES[0]!), [done, setDone] = useState(false), r = useMemo(() => describe(text), [text]), target = useStore((s) => s.target)
   const [pick, setPick] = useState<string | null>(null), [title, setTitle] = useState<string | null>(null), [day, setDay] = useState<number | null>(null), [fast, setFast] = useState<number | null>(null)
-  const [ask, setAsk] = useState<{ json: (p: string, o?: object) => Promise<unknown> } | null>(null), [busy, setBusy] = useState(''), [written, setWritten] = useState<Written | null>(null)
-  useEffect(() => { let live = true; host()?.use?.('sample').then((f) => { const s = f as { json?: unknown } | null; if (live && s && typeof s.json === 'function') setAsk({ json: (s.json as (p: string, o?: object) => Promise<unknown>).bind(s) }) }).catch(() => undefined); return () => { live = false } }, [])
-  const kind = pick ?? r.scenario.pattern, s: Scenario = { ...r.scenario, pattern: kind, ...(written ? pickText(written) : {}), title: title ?? (typeof written?.title==='string'?written.title.slice(0,60):undefined) ?? r.scenario.title, load: { ...r.scenario.load, ...(day ? { perDay: day } : {}) }, slo: { ...r.scenario.slo, ...(fast ? { p95: fast } : {}) } }
-  const change = (v: string) => { setText(v); setPick(null); setTitle(null); setDay(null); setFast(null); setWritten(null) }
+  const kind = pick ?? r.scenario.pattern, s: Scenario = { ...r.scenario, pattern: kind, title: title ?? r.scenario.title, load: { ...r.scenario.load, ...(day ? { perDay: day } : {}) }, slo: { ...r.scenario.slo, ...(fast ? { p95: fast } : {}) } }
+  const change = (v: string) => { setText(v); setPick(null); setTitle(null); setDay(null); setFast(null) }
   const open = (name: string, d: Doc) => { change(gist(d)); setBrief({ name, kind: d.kind, pages: d.pages.length, ...(d.note ? { note: d.note } : {}), asks: asks(d) }); setOff(new Set()); setAll(false); setSaid('') }
   const load = async (f?: File) => { if (!f) return; if (f.size > 60e6) { setSaid('That file is over 60 MB.'); return } setSaid(`Reading ${f.name}…`); try { open(f.name, await readDocument(f.name, new Uint8Array(await f.arrayBuffer()))) } catch (e) { setSaid(why(e, 'That file could not be read. Try saving it again, or paste the text.')) } }
   const wants = brief?.asks.filter((x) => !off.has(x.id)) ?? [], tick = (id: string) => setOff((o) => { const n = new Set(o); if (!n.delete(id)) n.add(id); return n })
-  const write = async () => {
-    setBusy('Claude is reading your description…')
-    try {
-      const v = await ask!.json(`Someone described an AI system they want to build. Fill in the parts a simulator cannot guess. Answer with JSON only, no other words, in exactly this shape:\n{"title": string up to 55 characters, "line": one plain sentence on what it does, "who": who uses it, "worst": one sentence naming the most realistic serious harm, "systems": up to 4 short names of systems it touches, "evals": 3 or 4 of {"what": a short testable promise, "target": percent 90-100, "now": percent a first version would reach, lower than target}, "questions": up to 4 questions the owner must answer before anyone builds it}\nUse plain words. Do not invent volumes, prices or dates.\n\nDESCRIPTION:\n${text.slice(0, 6000)}`, { modelTier: 'default' })
-      if (v && typeof v === 'object') { setWritten(v as Written); setBusy('') } else setBusy('That answer could not be used. Try again.')
-    } catch { setBusy('That did not work. The page still works without it.') }
-  }
   return <div className="gap big"><form className="pair" onSubmit={(e) => { e.preventDefault(); setDone(true) }}>
     <div className={cx('gap', over && 'over')} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void load(e.dataTransfer.files[0]) }}><label htmlFor="idea"><h2>What should it do?</h2></label><textarea id="idea" rows={9} value={text} onChange={(e) => change(e.target.value)} />
       <div className="row tight"><FilePick accept={READS} onFiles={(l) => void load(l[0])}>Choose a document</FilePick><button type="button" className="quiet" onClick={() => open(SAMPLE_BRIEF.name, SAMPLE_BRIEF.doc)}>Try a sample brief</button></div>
@@ -65,19 +55,9 @@ function Describe() {
     {brief && <div className="gap"><div className="head"><h2>What the document asks for</h2><p>{brief.asks.length ? 'Untick anything that is not a real requirement. In the lab, each one is followed to the part of the design that answers it.' : 'It holds no sentence that says what has to be done. Look for words such as “must” or “should”.'}</p></div>
       {brief.asks.length > 0 && <><ul className="asks">{(all ? brief.asks : brief.asks.slice(0, 12)).map((x, i) => <li key={`${x.id}${i}`} className={cx(off.has(x.id) && 'off')}><label><input type="checkbox" checked={!off.has(x.id)} onChange={() => tick(x.id)} /><b>{x.id}</b><span>{x.text}</span></label><small>Page {x.page} · {TOPICS[x.topic]}{x.must ? '' : ' · a wish'}</small></li>)}</ul>{brief.asks.length > 12 && <button type="button" className="quiet" onClick={() => setAll(!all)}>{all ? 'Show the first 12' : `Show all ${brief.asks.length}`}</button>}</>}</div>}
     <div className="gap"><h2>The system that fits best</h2><div className="fits">{[...new Set([kind, r.scenario.pattern, ...r.patterns.map((x) => x.id)])].slice(0, 4).map((id) => { const q = patternById.get(id)!, why = r.patterns.find((x) => x.id === id); return <label key={id} className={id === kind ? 'on' : ''}><input type="radio" name="fit" checked={id === kind} onChange={() => setPick(id)} /><b>{q.name}</b><span>{q.short}</span>{why && <small>Because you wrote: {why.because.join(', ')}</small>}</label> })}</div></div>
-    <div className="knobs"><fieldset><legend>Adjust it</legend><div className="pick"><label htmlFor="sys-name">Name</label><input id="sys-name" className="text" value={s.title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></div><Number_ label="Requests a day" value={s.load.perDay ?? 10000} min={1} max={1e9} onChange={setDay} /><Number_ label="Seconds, for 95 in 100" value={s.slo.p95} min={0.05} max={36000} step={0.1} onChange={setFast} /></fieldset>
-      {ask && <fieldset><legend>Let Claude fill in the words</legend><p className="soft">It reads your description, using your own account, and suggests the worst case, the tests and the questions to ask. The studio still works out every number itself.</p><button type="button" className="quiet" disabled={busy.endsWith('…')} onClick={write}>{busy.endsWith('…') ? 'Reading…' : 'Ask Claude'}</button>{busy && !busy.endsWith('…') && <p>{busy}</p>}
-        {written && <div className="gap tight"><p><b>Worst case:</b> {String(written.worst ?? '').slice(0, 300)}</p>{Array.isArray(written.questions) && <><b>Ask the owner:</b><ul className="bullets">{written.questions.slice(0, 4).map((q, i) => <li key={i}>{String(q).slice(0, 220)}</li>)}</ul></>}</div>}</fieldset>}</div>
+    <div className="knobs"><fieldset><legend>Adjust it</legend><div className="pick"><label htmlFor="sys-name">Name</label><input id="sys-name" className="text" value={s.title} maxLength={60} onChange={(e) => setTitle(e.target.value)} /></div><Number_ label="Requests a day" value={s.load.perDay ?? 10000} min={1} max={1e9} onChange={setDay} /><Number_ label="Seconds, for 95 in 100" value={s.slo.p95} min={0.05} max={36000} step={0.1} onChange={setFast} /></fieldset></div>
     <div className="row"><button type="button" className="main" onClick={() => { if (r.target || r.area) store.set({ ...(r.target ? { target: r.target } : {}), ...(r.area ? { area: r.area } : {}) }); keep(s, brief ? { from: brief.name, ...(wants.length ? { asks: wants } : {}) } : {}) }}>Make it, on {TARGETS[r.target ?? target]}</button>{wants.length > 0 && <span className="soft">{wants.length} {wants.length === 1 ? 'requirement goes' : 'requirements go'} with it.</span>}{done && <span className="soft">Ready when you are.</span>}</div>
   </div>
-}
-/** Words from a live model are only ever used as text, and only when they have the right shape. */
-function pickText(w: Written): Partial<Scenario> {
-  const t = (v: unknown, n: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined), out: Partial<Scenario> = {}
-  const line = t(w.line, 240), who = t(w.who, 60), worst = t(w.worst, 300); if (line) out.line = line; if (who) out.who = who; if (worst) out.worst = worst
-  if (Array.isArray(w.systems)) { const l = w.systems.map((x) => t(x, 40)).filter((x): x is string => !!x).slice(0, 4); if (l.length) out.systems = l }
-  if (Array.isArray(w.evals)) { const l = w.evals.flatMap((e) => { const what = t(e?.what, 80), target = Number(e?.target), now = Number(e?.now); return what && target >= 50 && target <= 100 && now >= 10 && now <= 100 ? [{ what, target, now: Math.min(now, target), cases: 300, by: 'model' as const }] : [] }).slice(0, 4); if (l.length) out.evals = l }
-  return out
 }
 
 /* ------------------------------ From code -------------------------------- */
@@ -94,8 +74,8 @@ function Code() {
   const fetchIt = async () => { setBusy(true); setWrong(''); try { const { label, list } = await fromAddress(address, setWrong); setRepo(await readAll(list, label)); setWrong('') } catch (e) { setWrong(why(e, 'That did not work. Download the repository as a zip and choose that instead.')) } setBusy(false) }
   return <div className="gap big"><div className="gap" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { if (e.target instanceof HTMLTextAreaElement) return; e.preventDefault(); void take(fromDrop(e.dataTransfer)) }}><div className="head"><h2>A whole repository</h2><p>It is read on this page and never run. Installed packages and built files are left out.</p></div>
       <div className="row intake">{canPickFolder && <FilePick folder onFiles={(l) => void take(fromList(l))}>Choose a folder</FilePick>}<FilePick accept=".zip" onFiles={(l) => void take(fromList(l))}>Choose a zip</FilePick>
-        {!hosted && <form className="row tight" onSubmit={(e) => { e.preventDefault(); void fetchIt() }}><label htmlFor="repo-at" className="sr">Address of a public repository</label><input id="repo-at" className="text" type="text" inputMode="url" autoComplete="off" placeholder="Or the address of a public one on GitHub" value={address} onChange={(e) => setAddress(e.target.value)} /><button type="submit" className="quiet" disabled={busy || !HOSTED.test(address.trim())}>Read it</button></form>}</div>
-      <p className="soft" aria-live="polite">{wrong || (busy ? 'Reading…' : !hosted ? 'With an address, this page asks GitHub for the files. Nothing else leaves your browser.' : '')}</p></div>
+        <form className="row tight" onSubmit={(e) => { e.preventDefault(); void fetchIt() }}><label htmlFor="repo-at" className="sr">Address of a public repository</label><input id="repo-at" className="text" type="text" inputMode="url" autoComplete="off" placeholder="Or the address of a public one on GitHub" value={address} onChange={(e) => setAddress(e.target.value)} /><button type="submit" className="quiet" disabled={busy || !HOSTED.test(address.trim())}>Read it</button></form></div>
+      <p className="soft" aria-live="polite">{wrong || (busy ? 'Reading…' : 'With an address, this page asks GitHub for the files. Nothing else leaves your browser.')}</p></div>
     {repo ? <Repo r={repo} close={() => setRepo(null)} /> : <OneFile />}</div>
 }
 function Smells({ list, where }: { list: (RepoReading['smells'][number] | ReturnType<typeof readCode>['smells'][number])[]; where: (x: { line: number; path?: string }) => string }) {

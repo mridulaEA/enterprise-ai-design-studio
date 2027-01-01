@@ -35,7 +35,7 @@ The map, the load and the score stay at the top. Choose a station to see what it
 
 ![Nine people read the same evidence](img/board.png)
 
-*Copy link* copies an address that holds the whole design. On a hosted page it says *Copy design code*, which opens from *Take it away*. It contains settings only, never anything you typed. For a system of your own there is *Share design file* instead. That file holds its description, its drawing and what its document asked for, so read it before you send it.
+*Copy link* copies an address that holds the whole design. Inside another page's frame it says *Copy design code*, which opens from *Take it away*. It contains settings only, never anything you typed. For a system of your own there is *Share design file* instead. That file holds its description, its drawing and what its document asked for, so read it before you send it.
 
 ### What you can take away
 
@@ -91,11 +91,10 @@ Fifteen arguments that teams have, each with a question that settles it. Every p
 
 ## Your work
 
-Find it at the foot of every page. It lists what you have made, and moves it between computers in one of three ways:
+Find it at the foot of every page. It lists what you have made, and moves it between computers in one of two ways:
 
 - **A file.** Save everything to one file and open it somewhere else. Opening a file only adds. Where both have the same system, the newer one stays.
 - **A file that stays in step.** Put it in a folder that OneDrive, Google Drive, Dropbox or iCloud already copies between your computers. The page reads it when you come back and writes to it when you change something. This needs Chrome or Edge on a computer.
-- **Your account.** Where the page is hosted with accounts, such as on claude.ai, your work can be kept there. Only you can see it.
 
 You can also choose light or dark here, and clear everything.
 

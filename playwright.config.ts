@@ -21,6 +21,6 @@ export default defineConfig({
     command: 'node server.mjs',
     env: { PORT: String(port), HOST: '127.0.0.1' },
     url: baseURL,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
   },
 })

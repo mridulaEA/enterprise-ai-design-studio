@@ -59,7 +59,7 @@ The engine runs in the browser, in tests and on the command line without changes
 
 `carry.ts` splits saved work into one small record for each system, with the time it last changed. Putting two sets together keeps the newer copy of each record, so it does not matter which computer was used last. Deleted systems leave a mark, so they do not come back.
 
-`sync.ts` uses that to keep work in step with one other place: a file the person chose, or a private corner of their account where the page is hosted with accounts. A file that holds something else is never written to. A record from a newer version of the studio, which this one cannot read, is left as it is unless the one here is newer.
+`sync.ts` uses that to keep work in step with one other place: a file the person chose. A file that holds something else is never written to. A record from a newer version of the studio, which this one cannot read, is left as it is unless the one here is newer.
 
 ## The map
 
@@ -72,7 +72,6 @@ The engine runs in the browser, in tests and on the command line without changes
 - A shared design is checked field by field. If one field is wrong, it is not opened. Plans and prices always come from the studio, never from the file.
 - Code that you paste is read as text. Keys found in it are hidden before they are shown.
 - No text is ever inserted as HTML.
-- On a hosted page that offers it, *A second opinion from Claude* sends the design and its results to Claude after you press the button, with your own account. It may argue with the numbers. It cannot change them. Elsewhere the button does not appear.
 
 ## Tests
 

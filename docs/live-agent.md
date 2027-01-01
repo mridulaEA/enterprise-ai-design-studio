@@ -16,11 +16,12 @@ All three calls run sequentially during one request. The browser receives one co
 
 Inject these settings at server start through the deployment secret manager. Keep them out of browser code, build arguments, committed files and request logs.
 
-| Runtime variable | Expected value |
-| --- | --- |
-| `FORMA_AGENT_URL` | Exact Chat Completions URL, including its path. For example, `https://gateway.example.invalid/v1/chat/completions` illustrates the format only. HTTPS is required except on `localhost`, `127.0.0.1` and `[::1]`. Redirects, embedded credentials and fragments are rejected. |
-| `FORMA_AGENT_KEY` | A restricted server-side bearer token with an explicit spend ceiling and rotation owner. |
-| `FORMA_AGENT_MODEL` | The model ID exposed in the UI. Use a non-sensitive name of up to 120 characters. |
+| Runtime variable       | Expected value                                                                                                                                                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FORMA_AGENT_URL`      | Exact Chat Completions URL, including its path. For example, `https://gateway.example.invalid/v1/chat/completions` illustrates the format only. HTTPS is required except on `localhost`, `127.0.0.1` and `[::1]`. Redirects, embedded credentials and fragments are rejected. |
+| `FORMA_AGENT_KEY`      | A restricted server-side bearer token with an explicit spend ceiling and rotation owner.                                                                                                                                                                                      |
+| `FORMA_AGENT_MODEL`    | The model ID exposed in the UI. Use a non-sensitive name of up to 120 characters.                                                                                                                                                                                             |
+| `FORMA_ALLOWED_ORIGIN` | Optional exact public browser origin (for example, `https://studio.example.invalid`) when an enterprise reverse proxy rewrites the upstream `Host` header.                                                                                                                    |
 
 Use an OpenAI-compatible gateway supporting system and user messages, JSON object response mode, `max_tokens` and a non-streaming `choices[0].message.content` string. The output limits are 3,000 tokens for architecture, 1,000 for simulation and 600 for review. Allow for repeated input context when budgeting. All calls share a 90-second deadline. Check the service’s data location, retention and logging terms. Restrict server egress to that approved endpoint. Disable prompt and response capture in infrastructure logs.
 
@@ -65,8 +66,20 @@ Success returns a `scenario` object, a `blueprint` object and a `review` string.
     { "id": "model", "label": "Compare delivery dates", "after": ["app", "ocr"] },
     { "id": "monitor", "label": "Audit citation coverage", "after": ["model"] }
   ],
-  "schema": { "category": "bid_class", "choices": ["service", "hardware"], "measure": "delay_days", "min": 0, "max": 90 },
-  "evaluation": { "name": "Late delivery", "field": "measure", "operator": "gte", "value": 10, "action": "Notify buyer" },
+  "schema": {
+    "category": "bid_class",
+    "choices": ["service", "hardware"],
+    "measure": "delay_days",
+    "min": 0,
+    "max": 90
+  },
+  "evaluation": {
+    "name": "Late delivery",
+    "field": "measure",
+    "operator": "gte",
+    "value": 10,
+    "action": "Notify buyer"
+  },
   "finops": { "node": "ocr", "driver": "Bid pages processed", "units": 3 },
   "monitoring": { "node": "model", "signal": "Bid comparison latency", "thresholdMs": 1200 }
 }
@@ -78,11 +91,11 @@ Graphs contain 7–18 unique components in dependency order, starting with the c
 
 ### Failure handling
 
-| Status | Meaning |
-| --- | --- |
-| 400, 403, 405, 408, 413, 415 | Invalid input, origin, method, upload time, size or content type. The upload limit is 16 KiB and eight seconds. |
-| 429 | Each process admits at most two active designs and twelve starts per rolling minute. Retry after one minute. Enforce limits across replicas at the gateway. |
-| 502, 503, 504 | Invalid or failed provider response, disabled service or shared timeout. Each provider response is capped at 64 KiB. Errors omit upstream content. |
+| Status                       | Meaning                                                                                                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400, 403, 405, 408, 413, 415 | Invalid input, origin, method, upload time, size or content type. The upload limit is 16 KiB and eight seconds.                                             |
+| 429                          | Each process admits at most two active designs and twelve starts per rolling minute. Retry after one minute. Enforce limits across replicas at the gateway. |
+| 502, 503, 504                | Invalid or failed provider response, disabled service or shared timeout. Each provider response is capped at 64 KiB. Errors omit upstream content.          |
 
 The adapter writes no prompt or response logs. A failed or canceled request may still incur provider charges. Monitor counts, response codes, duration and spend without recording payloads.
 

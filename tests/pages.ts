@@ -41,6 +41,7 @@ try {
 
   await page.goto(base)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Enterprise knowledge assistant')
+  await expect(page.getByRole('link', { name: 'Rush Hour studio' })).toHaveAttribute('href', './rush-hour/')
   await expect(page.locator('.diagram [data-node="model"]')).toBeVisible()
   await expect
     .poll(() =>
