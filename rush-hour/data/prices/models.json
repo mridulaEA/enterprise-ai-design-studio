@@ -1,0 +1,326 @@
+{
+  "readOn": "2027-01-01",
+  "method": "Read by hand from each vendor's pricing and limits pages. Prices are US dollars per million tokens. Limits are vendor defaults and can usually be raised.",
+  "sources": {
+    "anthropic": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "anthropic-limits": "https://platform.claude.com/docs/en/api/rate-limits",
+    "bedrock": "https://aws.amazon.com/bedrock/pricing/",
+    "bedrock-limits": "https://docs.aws.amazon.com/general/latest/gr/bedrock.html",
+    "openai": "https://platform.openai.com/docs/pricing",
+    "openai-limits": "https://platform.openai.com/docs/guides/rate-limits",
+    "azure": "https://prices.azure.com/api/retail/prices",
+    "azure-limits": "https://learn.microsoft.com/en-us/azure/ai-foundry/openai/quotas-limits",
+    "google": "https://ai.google.dev/gemini-api/docs/pricing"
+  },
+  "models": {
+    "bedrock-haiku-5-5": {
+      "name": "Claude Haiku 5.5 on Bedrock",
+      "vendor": "AWS",
+      "tier": "small",
+      "in": 0.1,
+      "cached": 0.01,
+      "out": 0.5,
+      "regional": {
+        "in": 0.11,
+        "cached": 0.011,
+        "out": 0.55
+      },
+      "tpm": 10000000,
+      "source": "bedrock",
+      "limitSource": "bedrock-limits",
+      "tpmSteps": [
+        20000000,
+        40000000
+      ],
+      "limitBasis": "vendor"
+    },
+    "bedrock-sonnet-5-6": {
+      "name": "Claude Sonnet 5.6 on Bedrock",
+      "vendor": "AWS",
+      "tier": "medium",
+      "in": 2,
+      "cached": 0.1,
+      "out": 10,
+      "regional": {
+        "in": 2.2,
+        "cached": 0.11,
+        "out": 11
+      },
+      "tpm": 6000000,
+      "source": "bedrock",
+      "limitSource": "bedrock-limits",
+      "tpmSteps": [
+        12000000,
+        24000000
+      ],
+      "limitBasis": "vendor"
+    },
+    "bedrock-opus-5-6": {
+      "name": "Claude Opus 5.6 on Bedrock",
+      "vendor": "AWS",
+      "tier": "large",
+      "in": 4,
+      "cached": 0.2,
+      "out": 20,
+      "regional": {
+        "in": 4.4,
+        "cached": 0.22,
+        "out": 22
+      },
+      "tpm": 30000000,
+      "source": "bedrock",
+      "limitSource": "bedrock-limits",
+      "tpmSteps": [
+        60000000
+      ],
+      "limitBasis": "vendor"
+    },
+    "azure-luna": {
+      "name": "GPT-6 Luna on Microsoft Foundry",
+      "vendor": "Azure",
+      "tier": "small",
+      "in": 0.1,
+      "cached": 0.01,
+      "out": 0.5,
+      "regional": {
+        "in": 0.11,
+        "cached": 0.011,
+        "out": 0.55
+      },
+      "tpm": 2500000,
+      "source": "azure",
+      "limitSource": "azure-limits",
+      "tpmSteps": [
+        7000000,
+        10000000,
+        15000000
+      ],
+      "regionalEu": {
+        "in": 0.12,
+        "cached": 0.012,
+        "out": 0.6
+      },
+      "limitBasis": "vendor"
+    },
+    "azure-terra": {
+      "name": "GPT-6.1 Terra on Microsoft Foundry",
+      "vendor": "Azure",
+      "tier": "medium",
+      "in": 1,
+      "cached": 0.05,
+      "out": 5,
+      "regional": {
+        "in": 1.1,
+        "cached": 0.055,
+        "out": 5.5
+      },
+      "tpm": 2500000,
+      "source": "azure",
+      "limitSource": "azure-limits",
+      "tpmSteps": [
+        7000000,
+        10000000,
+        15000000
+      ],
+      "regionalEu": {
+        "in": 1.2,
+        "cached": 0.06,
+        "out": 6
+      },
+      "limitBasis": "vendor"
+    },
+    "azure-sol": {
+      "name": "GPT-6.2 Sol on Microsoft Foundry",
+      "vendor": "Azure",
+      "tier": "large",
+      "in": 2,
+      "cached": 0.1,
+      "out": 10,
+      "regional": {
+        "in": 2.2,
+        "cached": 0.11,
+        "out": 11
+      },
+      "tpm": 2500000,
+      "source": "azure",
+      "limitSource": "azure-limits",
+      "tpmSteps": [
+        7000000,
+        10000000,
+        15000000
+      ],
+      "regionalEu": {
+        "in": 2.4,
+        "cached": 0.12,
+        "out": 12
+      },
+      "limitBasis": "vendor"
+    },
+    "gemini-3-5-flash-lite": {
+      "name": "Gemini 3.5 Flash-Lite",
+      "vendor": "Google Cloud",
+      "tier": "small",
+      "in": 0.3,
+      "cached": 0.03,
+      "out": 2.5,
+      "tpm": 4000000,
+      "tpmSteps": [
+        10000000,
+        20000000
+      ],
+      "source": "google",
+      "limitBasis": "assumption"
+    },
+    "gemini-3-8-flash": {
+      "name": "Gemini 3.8 Flash",
+      "vendor": "Google Cloud",
+      "tier": "medium",
+      "in": 1.5,
+      "cached": 0.15,
+      "out": 7.5,
+      "tpm": 4000000,
+      "tpmSteps": [
+        10000000,
+        20000000
+      ],
+      "source": "google",
+      "limitBasis": "assumption"
+    },
+    "gemini-4-carbon": {
+      "name": "Gemini 4 Carbon",
+      "vendor": "Google Cloud",
+      "tier": "large",
+      "in": 4,
+      "cached": 0.2,
+      "out": 20,
+      "tpm": 2000000,
+      "tpmSteps": [
+        8000000,
+        16000000
+      ],
+      "source": "google",
+      "limitBasis": "assumption"
+    },
+    "anthropic-haiku-5-5": {
+      "name": "Claude Haiku 5.5 direct",
+      "vendor": "Anthropic",
+      "tier": "small",
+      "in": 0.1,
+      "cached": 0.01,
+      "out": 0.5,
+      "regional": {
+        "in": 0.11,
+        "cached": 0.011,
+        "out": 0.55
+      },
+      "tpm": 6000000,
+      "tpmSteps": [
+        12000000
+      ],
+      "source": "anthropic",
+      "limitSource": "anthropic-limits",
+      "limitBasis": "vendor"
+    },
+    "anthropic-sonnet-5-6": {
+      "name": "Claude Sonnet 5.6 direct",
+      "vendor": "Anthropic",
+      "tier": "medium",
+      "in": 2,
+      "cached": 0.1,
+      "out": 10,
+      "regional": {
+        "in": 2.2,
+        "cached": 0.11,
+        "out": 11
+      },
+      "tpm": 6000000,
+      "tpmSteps": [
+        12000000
+      ],
+      "source": "anthropic",
+      "limitSource": "anthropic-limits",
+      "limitBasis": "vendor"
+    },
+    "anthropic-opus-5-6": {
+      "name": "Claude Opus 5.6 direct",
+      "vendor": "Anthropic",
+      "tier": "large",
+      "in": 4,
+      "cached": 0.2,
+      "out": 20,
+      "regional": {
+        "in": 4.4,
+        "cached": 0.22,
+        "out": 22
+      },
+      "tpm": 6000000,
+      "tpmSteps": [
+        12000000
+      ],
+      "source": "anthropic",
+      "limitSource": "anthropic-limits",
+      "limitBasis": "vendor"
+    },
+    "openai-luna": {
+      "name": "GPT-6 Luna direct",
+      "vendor": "OpenAI",
+      "tier": "small",
+      "in": 0.1,
+      "cached": 0.01,
+      "out": 0.5,
+      "regional": {
+        "in": 0.11,
+        "cached": 0.011,
+        "out": 0.55
+      },
+      "tpm": 10000000,
+      "tpmSteps": [
+        180000000
+      ],
+      "source": "openai",
+      "limitSource": "openai-limits",
+      "limitBasis": "vendor"
+    },
+    "openai-terra": {
+      "name": "GPT-6.1 Terra direct",
+      "vendor": "OpenAI",
+      "tier": "medium",
+      "in": 1,
+      "cached": 0.05,
+      "out": 5,
+      "regional": {
+        "in": 1.1,
+        "cached": 0.055,
+        "out": 5.5
+      },
+      "tpm": 4000000,
+      "tpmSteps": [
+        40000000
+      ],
+      "source": "openai",
+      "limitSource": "openai-limits",
+      "limitBasis": "vendor"
+    },
+    "openai-sol": {
+      "name": "GPT-6.2 Sol direct",
+      "vendor": "OpenAI",
+      "tier": "large",
+      "in": 2,
+      "cached": 0.1,
+      "out": 10,
+      "regional": {
+        "in": 2.2,
+        "cached": 0.11,
+        "out": 11
+      },
+      "tpm": 4000000,
+      "tpmSteps": [
+        40000000
+      ],
+      "source": "openai",
+      "limitSource": "openai-limits",
+      "limitBasis": "vendor"
+    }
+  },
+  "notes": "Azure allowances follow its tier table; the studio starts at tier 3 (2.5 million) because tier 1 is only 250,000 tokens a minute. Anthropic figures are the Build tier, input plus output. OpenAI figures are the Launch tier. Google does not publish one fixed figure per model, so its allowances are planning assumptions."
+}
