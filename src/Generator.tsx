@@ -9,6 +9,8 @@ import { simulate, type Config } from './engine'
 import { readRevision, providers, fresh, fmt, usd, time, fields, type Design } from './design'
 import { Choice } from './Controls'
 
+const pages = import.meta.env.MODE === 'pages'
+
 type Draft = { design: Design; alternatives: number; review: string; stages: string[]; test: string }
 function AgentSummary({ s, c }: { s: Scenario; c: Config }) {
   const result = simulate(s, c)
@@ -86,7 +88,7 @@ export function Generator({
   const [pending, wait] = useState(false)
   const controller = useRef<AbortController | null>(null)
   useEffect(() => {
-    if (location.protocol === 'file:') return
+    if (pages || location.protocol === 'file:') return
     const abort = new AbortController()
     fetch('/api/design', { signal: abort.signal })
       .then((res) => res.json())
@@ -99,7 +101,7 @@ export function Generator({
       controller.current?.abort()
     }
   }, [])
-  const live = mode === 'Live agent'
+  const live = !pages && mode === 'Live agent'
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (draft) panel.current?.closest('dialog')?.scrollTo(0, 0)
@@ -265,15 +267,19 @@ export function Generator({
           <Layers3 />
           Local planner
         </button>
-        <button
-          type="button"
-          className={'outline ' + (live ? 'chosen' : '')}
-          disabled={pending}
-          onClick={() => choose('Live agent')}
-        >
-          <Sparkles />
-          Live agent
-        </button>
+        {pages ? (
+          <span className="tag">Browser only</span>
+        ) : (
+          <button
+            type="button"
+            className={'outline ' + (live ? 'chosen' : '')}
+            disabled={pending}
+            onClick={() => choose('Live agent')}
+          >
+            <Sparkles />
+            Live agent
+          </button>
+        )}
       </div>
       <small>
         {live

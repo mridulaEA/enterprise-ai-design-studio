@@ -416,7 +416,7 @@ function App() {
       <header>
         <div className="top">
           <a className="brand" href={'#' + nav(s.id)}>
-            <img src="/forma.svg" alt="" />
+            <img src={import.meta.env.MODE === 'pages' ? './forma.svg' : '/forma.svg'} alt="" />
             Forma
           </a>
           <nav>

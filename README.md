@@ -20,6 +20,12 @@ Open [the design studio](http://localhost:3000/). The process listens on port 30
 - **Container** — `docker build -t forma-studio .` then `docker run --rm -p 127.0.0.1:3000:3000 forma-studio`. The final image runs as a non-root user.
 - **Checks** — install Chromium with `npx playwright install chromium` or set `CHROMIUM_PATH` to an existing executable. Run `npm run check` for unit and HTTP tests, catalog and architecture checks, the production build and browser workflows. The live-mode test uses a local model fixture. After editing the catalog or simulation rules, regenerate the [topic and route index](docs/coverage.md) with `npm run coverage` and the [architecture inventory](docs/architectures.md) with `npm run architectures`.
 
+## Publish the static workshop on GitHub Pages
+
+Run `npm run build:pages` to generate `dist-pages/`. Deploy only its contents, including `.nojekyll`, at the root of the `gh-pages` branch. In the repository's **Settings → Pages**, choose **Deploy from a branch**, **gh-pages** and **/ (root)**. GitHub must support Pages on the account's current repository plan. Keep the source repository private.
+
+The public build uses relative paths and hash routes. It runs the local planner, all 100 cases, simulations, exports and comparisons in the browser. It omits the live agent control and sends no design requests. Use synthetic examples only. The separate Rush Hour publishing workflow targets the same Pages site, so leave its publish option off while hosting Forma.
+
 ## Try a workshop
 
 1. In [Scenarios](http://localhost:3000/#/scenarios), set **Catalog → Reference topics** to see the 50 mapped cases. Combine industry, topic, difficulty, progress and search filters. **Match a scenario** reads text or notebook source locally. No notebook is executed. **Learning path** creates a sequence from your goals.
