@@ -34,7 +34,7 @@ button.quiet { border-color: var(--hair); font-weight: 600; font-size: 15px; pad
 /* Page frame */
 .top { position: sticky; top: 0; z-index: 30; background: var(--bg); border-bottom: 1px solid var(--hair) }
 .top > div { max-width: var(--wide); margin: auto; padding: 0 var(--gut); height: 60px; display: flex; align-items: center; gap: 24px }
-.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; letter-spacing: -.02em; color: var(--ink); text-decoration: none; white-space: nowrap } .brand svg { width: 34px; height: 24px }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; letter-spacing: -.02em; color: var(--ink); text-decoration: none; white-space: nowrap; flex: none } .brand svg { width: 34px; height: 24px }
 .top nav { display: flex; gap: 4px; flex: 1 } .top nav a { display: flex; align-items: center; height: 60px; padding: 0 12px; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 16px; border-bottom: 4px solid transparent; border-top: 4px solid transparent } .top nav a:hover { border-bottom-color: var(--hair) } .top nav a[aria-current] { border-bottom-color: var(--request) }
 .top .menu { display: none } .top :not(:defined) { display: none } .top claude-people, .top claude-comment, .top claude-share { --claude-color: var(--ink) }
 .band { padding: clamp(36px, 5vw, 68px) max(var(--gut), calc((100vw - var(--wide)) / 2 + var(--gut))) } .band.slim { padding-block: 24px } .band.flush { padding-top: 0 }
@@ -146,9 +146,11 @@ input, select, textarea { font: inherit; color: inherit } .text, select, textare
   .stack tr { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); column-gap: 28px } .stack th { grid-column: 1 / -1 }
 }
 @media (max-width: 640px) {
-  .facts.wide { grid-template-columns: repeat(2, minmax(0, 1fr)) } .hero .console > div, .scores { grid-template-columns: minmax(0, 1fr) } .scores { gap: 16px } body { font-size: 16.5px } .lead { font-size: 18.5px } .sectors { columns: 1 } .skills, .doors { grid-template-columns: minmax(0, 1fr) } .spans li { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px } .spans i { grid-column: 1 / -1; order: 3 } .tests > li, .controls li, .challenges > li { grid-template-columns: minmax(0, 1fr) } .tests .key { display: none } .found > div { grid-template-columns: minmax(0, 1fr); gap: 0 } .findings li { grid-template-columns: minmax(0, 1fr); gap: 6px } .fixes ul { grid-template-columns: minmax(0, 1fr) } .duties li { display: block } .duties small { display: block; text-align: left } .console { position: static } .choice span { padding: 0 11px }
+  .top > div { gap: 10px } .top claude-people { display: none !important } .facts.wide { grid-template-columns: repeat(2, minmax(0, 1fr)) } .hero .console > div, .scores { grid-template-columns: minmax(0, 1fr) } .scores { gap: 16px } body { font-size: 16.5px } .lead { font-size: 18.5px } .sectors { columns: 1 } .skills, .doors { grid-template-columns: minmax(0, 1fr) } .spans li { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px } .spans i { grid-column: 1 / -1; order: 3 } .tests > li, .controls li, .challenges > li { grid-template-columns: minmax(0, 1fr) } .tests .key { display: none } .found > div { grid-template-columns: minmax(0, 1fr); gap: 0 } .findings li { grid-template-columns: minmax(0, 1fr); gap: 6px } .fixes ul { grid-template-columns: minmax(0, 1fr) } .duties li { display: block } .duties small { display: block; text-align: left } .console { position: static } .choice span { padding: 0 11px }
   .route { grid-template-columns: minmax(0, 1fr); gap: 0 } .route li { padding: 0 0 24px 40px } .route li::before { left: 7px; right: auto !important; top: 8px; bottom: -8px; width: 8px; height: auto } .route li:last-child::before { bottom: auto; height: 10px }
 }
+/* In a short window the controls would hide the map, so they wait below it. */
+@media (max-height: 840px) { .console { position: static } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important } }
 @media print { .top, .foot, .console, .tabbar { display: none } }
 

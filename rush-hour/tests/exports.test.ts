@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EXPORTS } from '../src/engine/exports.ts'
+import { crc32, zip } from '../src/engine/zip.ts'
 import { patterns } from '../src/library/patterns.ts'
 import { scenarios } from '../src/library/scenarios.ts'
 import { evidence, plain, TARGETS } from './helpers.ts'
@@ -37,4 +38,19 @@ describe('infrastructure code', () => {
     } }
   })
   it('uses the cloud that was chosen', () => { expect(infra('bank-dispute', 'aws').map((f) => f.text).join()).toMatch(/hashicorp\/aws/); expect(infra('bank-dispute', 'azure').map((f) => f.text).join()).toMatch(/hashicorp\/azurerm/); expect(infra('bank-dispute', 'gcp').map((f) => f.text).join()).toMatch(/hashicorp\/google/); expect(infra('bank-dispute', 'neutral').every((f) => f.kind === 'yaml')).toBe(true); expect(new Set(infra('bank-dispute', 'hybrid').map((f) => f.kind))).toEqual(new Set(['hcl', 'yaml'])) })
+})
+describe('the zip', () => {
+  const view = (z: Uint8Array) => new DataView(z.buffer, z.byteOffset, z.byteLength)
+  it('uses the checksum every zip reader expects', () => expect(crc32(new TextEncoder().encode('123456789'))).toBe(0xcbf43926))
+  it('lists each file once, and points at where it starts', () => {
+    const files = [{ name: 'a/main.tf', text: 'resource {}\n' }, { name: 'résumé.md', text: 'Déjà vu — ok' }, { name: 'empty.txt', text: '' }], z = zip(files, new Date(2027, 0, 1, 12)), v = view(z), end = z.length - 22
+    expect(v.getUint32(end, true)).toBe(0x06054b50); expect(v.getUint16(end + 10, true)).toBe(3)
+    let at = v.getUint32(end + 16, true)
+    for (const f of files) {
+      expect(v.getUint32(at, true)).toBe(0x02014b50); const size = v.getUint32(at + 24, true), n = v.getUint16(at + 28, true), from = v.getUint32(at + 42, true)
+      expect(new TextDecoder().decode(z.subarray(at + 46, at + 46 + n))).toBe(f.name); expect(v.getUint32(from, true)).toBe(0x04034b50)
+      expect(new TextDecoder().decode(z.subarray(from + 30 + n, from + 30 + n + size))).toBe(f.text); at += 46 + n
+    }
+    expect(at).toBe(end)
+  })
 })

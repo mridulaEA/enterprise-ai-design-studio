@@ -36,7 +36,7 @@ The engine runs in the browser, in tests and on the command line without changes
 | `fixes.ts` | Every possible change, and the searches that try them |
 | `finance.ts` | Business case, ranges, forecast, chargeback, rent or own |
 | `challenges.ts` | Tasks, checked against a design and its run |
-| `infra.ts`, `exports.ts` | Terraform, Kubernetes, documents and data files |
+| `infra.ts`, `exports.ts`, `zip.ts` | Terraform, Kubernetes, documents and data files, and the zip that holds them |
 | `describe.ts`, `codeimport.ts`, `canvas.ts` | The three ways to bring your own |
 | `ideas.ts` | The maths behind the idea labs |
 
@@ -61,4 +61,4 @@ The engine runs in the browser, in tests and on the command line without changes
 
 ## Tests
 
-`npm test` runs 343 tests. `tests/goals-*.test.ts` share the library between workers, which keeps the run near half a minute.
+`npm test` runs 345 tests. `tests/goals-*.test.ts` share the library between workers, which keeps the run near half a minute.

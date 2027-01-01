@@ -59,7 +59,7 @@ It prints what happened and ends with code 1 when the goal is missed. `--json` g
 npm run check
 ```
 
-That validates the library, runs 343 tests in about half a minute, and builds the app. The tests include every scenario on every platform on an ordinary day, and a comparison of the simulator's queues with the textbook formula.
+That validates the library, runs 345 tests in about half a minute, and builds the app. The tests include every scenario on every platform on an ordinary day, and a comparison of the simulator's queues with the textbook formula.
 
 ## What is real, and what is not
 

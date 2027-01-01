@@ -29,12 +29,12 @@ The map, the load and the score stay at the top. Choose a station to see what it
 | **Board** | Nine roles, their votes, what would change each mind, and where they disagree for good reasons. |
 | **Business case** | Payback, value over three years, 1,500 versions of the future, and which guess matters most. All the guesses can be changed. |
 | **Compare** | The same system on five platforms, and versions you have saved. |
-| **Take it away** | Ten kinds of export, a summary to paste in a message, and a design code to share. |
+| **Take it away** | Ten kinds of export, alone or all in one zip, a summary to paste in a message, and a design code to share. |
 | **Challenges** | Up to ten tasks, checked against the design and the last run. |
 
 ![Nine people read the same evidence](img/board.png)
 
-*Copy link* copies an address that holds the whole design. It contains settings only, never anything you typed.
+*Copy link* copies an address that holds the whole design. On a hosted page it says *Copy design code*, which opens from *Take it away*. It contains settings only, never anything you typed.
 
 ## Your own
 
