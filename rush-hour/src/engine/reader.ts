@@ -183,9 +183,12 @@ type Value = number | string | boolean | null | Ref | { str: string } | { op: st
 const isRef = (v: Value | undefined): v is Ref => !!v && typeof v === 'object' && 'ref' in v
 const isStr = (v: Value | undefined): v is { str: string } => !!v && typeof v === 'object' && 'str' in v
 const isDict = (v: Value | undefined): v is { dict: Dict } => !!v && typeof v === 'object' && 'dict' in v
+/** A list or a table that was never closed ends here at the latest. */
+const over = (v: Value) => !!v && typeof v === 'object' && 'op' in v && (v.op === 'obj' || v.op === 'endobj' || v.op === 'endstream')
 const SPACE = new Set([' ', '\n', '\r', '\t', '\f', '\0']), BREAK = new Set(['(', ')', '<', '>', '[', ']', '{', '}', '/', '%'])
 
 /** Reads one value at a time, from a file or from the instructions that draw a page. */
+const ESCAPED: Record<string, string> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' }
 class Lexer {
   s: string; i: number
   constructor(s: string, i = 0) { this.s = s; this.i = i }
@@ -199,30 +202,48 @@ class Lexer {
     if (c === '/') { this.i++; let w = ''; while (this.i < s.length && !SPACE.has(s[this.i]!) && !BREAK.has(s[this.i]!)) w += s[this.i++]; return `/${w.replace(/#([0-9a-f]{2})/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))}` }
     if (c === '<' && s[this.i + 1] === '<') {
       this.i += 2; const d: Dict = {}
-      for (;;) { this.skip(); if (this.i >= s.length) break; if (s[this.i] === '>') { this.i += 2; break } const k = this.next(depth + 1); if (typeof k !== 'string' || k[0] !== '/') continue; d[k.slice(1)] = this.next(depth + 1) }
+      for (;;) { this.skip(); if (this.i >= s.length) break; if (s[this.i] === '>') { this.i += 2; break } const k = this.next(depth + 1); if (over(k)) break; if (typeof k !== 'string' || k[0] !== '/') continue; d[k.slice(1)] = this.next(depth + 1) }
       return { dict: d }
     }
     if (c === '<') { const end = s.indexOf('>', this.i), hex = s.slice(this.i + 1, end < 0 ? undefined : end).replace(/[^0-9a-f]/gi, ''); this.i = end < 0 ? s.length : end + 1; let out = ''; for (let k = 0; k < hex.length; k += 2) out += String.fromCharCode(parseInt(hex.slice(k, k + 2).padEnd(2, '0'), 16)); return { str: out } }
-    if (c === '[') { this.i++; const a: Value[] = []; for (;;) { this.skip(); if (this.i >= s.length) break; if (s[this.i] === ']') { this.i++; break } a.push(this.next(depth + 1)) } return a }
-    if (/[0-9+.-]/.test(c)) {
-      const m = /^[+-]?\d*\.?\d*(?:-\d+)?/.exec(s.slice(this.i, this.i + 40))!
-      if (m[0]) { const r = /^(\d+)[ \r\n\t]+\d+[ \r\n\t]+R(?![A-Za-z])/.exec(s.slice(this.i, this.i + 30)); if (r) { this.i += r[0].length; return { ref: Number(r[1]) } } this.i += m[0].length; return parseFloat(m[0]) || 0 }
-    }
+    if (c === '[') { this.i++; const a: Value[] = []; for (;;) { this.skip(); if (this.i >= s.length) break; if (s[this.i] === ']') { this.i++; break } const v = this.next(depth + 1); if (over(v)) break; a.push(v) } return a }
+    if ((c >= '0' && c <= '9') || c === '-' || c === '.' || c === '+') { const n = this.number(); if (n !== undefined) return n }
     if (BREAK.has(c)) { this.i++; return null }
     let w = ''
     while (this.i < s.length && !SPACE.has(s[this.i]!) && !BREAK.has(s[this.i]!)) w += s[this.i++]
     return w === 'true' ? true : w === 'false' ? false : w === 'null' ? null : { op: w }
   }
-  private text(): string {
-    const s = this.s; let out = '', deep = 1; this.i++
-    while (this.i < s.length) {
-      const c = s[this.i++]!
-      if (c === '\\') {
-        const e = s[this.i++]!, o = /^[0-7]{1,3}/.exec(s.slice(this.i - 1, this.i + 2))
-        if (o) { this.i += o[0].length - 1; out += String.fromCharCode(parseInt(o[0], 8) & 255) } else if (e === '\r') { if (s[this.i] === '\n') this.i++ } else if (e !== '\n') out += ({ n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' } as Record<string, string>)[e] ?? e
-      } else if (c === '(') { deep++; out += c } else if (c === ')') { if (!--deep) break; out += c } else out += c
+  /** Pages are mostly numbers, so this one is written for speed. */
+  private number(): number | Ref | undefined {
+    const s = this.s, from = this.i; let i = from, c = s.charCodeAt(i)
+    const digits = () => { const a = i; while ((c = s.charCodeAt(i)) >= 48 && c <= 57) i++; return i - a }, gap = () => { const a = i; while ((c = s.charCodeAt(i)) === 32 || c === 10 || c === 13 || c === 9) i++; return i - a }
+    if (c === 43 || c === 45) i++
+    const whole = digits()
+    if (c === 46) { i++; digits() } else if (whole && whole === i - from) { // “12 0 R” points at another object
+      const end = i
+      if (gap() && digits() && gap() && c === 82 && !/[A-Za-z]/.test(s[i + 1] ?? '')) { this.i = i + 1; return { ref: parseInt(s.slice(from, end), 10) } }
+      i = end; c = s.charCodeAt(i)
     }
-    return out
+    if (c === 45) { const end = i++; if (!digits()) i = end } // some programs write a second minus sign inside a number
+    if (i === from) return undefined
+    this.i = i
+    return parseFloat(s.slice(from, i)) || 0
+  }
+  private text(): string {
+    const s = this.s; let out = '', deep = 1, i = this.i + 1, from = i
+    for (; i < s.length; i++) {
+      const c = s.charCodeAt(i)
+      if (c === 40) deep++ // "("
+      else if (c === 41) { if (!--deep) break } // ")"
+      else if (c === 92) { // a backslash gives the next sign, or a number for it
+        out += s.slice(from, i)
+        const e = s[i + 1] ?? '', o = /^[0-7]{1,3}/.exec(s.slice(i + 1, i + 4))
+        if (o) { i += o[0].length; out += String.fromCharCode(parseInt(o[0], 8) & 255) } else { i++; if (e === '\r') { if (s[i + 1] === '\n') i++ } else if (e !== '\n') out += ESCAPED[e] ?? e }
+        from = i + 1
+      }
+    }
+    this.i = Math.min(i + 1, s.length)
+    return out + s.slice(from, i)
   }
 }
 interface Thing { value: Value; /** Where it stands in the file. The last copy of a number counts. */ at: number; from?: number; to?: number; data?: string }
@@ -297,10 +318,12 @@ async function pdf(bytes: Bytes, effort: Effort): Promise<Doc> {
     const body = await unpack(t), head = new Lexer(body), first = Number(look(t.value.dict.First) ?? 0), n = Number(look(t.value.dict.N) ?? 0), where: [number, number][] = []
     effort.spend(body.length)
     while (where.length < n && head.i < first && !head.done) { const id = head.next(), at = head.next(); if (typeof id === 'number' && typeof at === 'number') where.push([id, at]); else break }
+    const read = new Map<number, Value>() // many numbers can point at the same place
     for (const [id, at] of where) {
       // Saving a PDF again puts the new copy at the end and leaves the old one where it was.
       if ((things.get(id)?.at ?? -1) > t.at) continue
-      const l = new Lexer(body, first + at); things.set(id, { value: l.next(), at: t.at }); effort.spend(l.i - first - at)
+      if (!read.has(at)) { const l = new Lexer(body, first + at); read.set(at, l.next()); effort.spend(l.i - first - at) }
+      things.set(id, { value: read.get(at)!, at: t.at })
       if (effort.due) await effort.rest()
     }
   }
