@@ -341,8 +341,10 @@ test('the rolling rate cap prevents new provider calls after twelve accepted des
 test('reverse-proxy origins, chained x-forwarded-proto and distinct gateway principals work safely', async (t) => {
   const { post, calls } = await fixture(t)
   process.env.FORMA_ALLOWED_ORIGIN = 'https://studio.enterprise.example'
+  process.env.FORMA_TRUST_PROXY = '1'
   t.after(() => {
     delete process.env.FORMA_ALLOWED_ORIGIN
+    delete process.env.FORMA_TRUST_PROXY
   })
   const okProxy = await post(input, {
     Origin: 'https://studio.enterprise.example',
@@ -368,6 +370,18 @@ test('reverse-proxy origins, chained x-forwarded-proto and distinct gateway prin
   })
   assert.equal(independentB.status, 200)
   assert.equal(calls.length, 39)
+})
+
+test('without a trusted proxy, a caller cannot invent names to get past the limit', async (t) => {
+  const { post, calls, origin } = await fixture(t)
+  const statuses = []
+  for (let i = 0; i < 14; i++)
+    statuses.push((await post(input, { 'X-Forwarded-User': 'nobody-' + i })).status)
+  assert.deepEqual(statuses, [...Array(12).fill(200), 429, 429])
+  assert.equal(calls.length, 36)
+  // Nor is a scheme believed that only a proxy could know.
+  const secure = { Origin: origin.replace('http:', 'https:'), 'X-Forwarded-Proto': 'https' }
+  assert.equal((await post(input, secure)).status, 403)
 })
 
 const batch = {

@@ -23,12 +23,14 @@ const server = createServer((req, res) => {
   const file = files.get(url === '/' ? '/index.html' : url)
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'",
+    "default-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   )
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'same-origin')
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
-  res.setHeader('Cache-Control', 'no-store')
+  // The names of these files change with their content, so a browser can keep them. Everything else is asked for each time.
+  const lasting = file && /^\/assets\/.+-[\w-]{8}\.\w+$/.test(url)
+  res.setHeader('Cache-Control', lasting ? 'private, max-age=31536000, immutable' : 'no-store')
   if (url === '/api/design' || url === '/api/evaluate') {
     void handleAgent(req, res).catch(() => {
       if (!res.headersSent) res.writeHead(500)
@@ -49,4 +51,7 @@ const server = createServer((req, res) => {
   res.end(req.method === 'HEAD' ? null : file.content)
 })
 const port = Number(process.env.PORT ?? 3000)
-server.listen(port, process.env.HOST ?? '0.0.0.0', () => console.log('Forma is listening on port ' + port))
+// Only this machine can reach it, unless the operator opens it up. A container does that in its Dockerfile.
+server.listen(port, process.env.HOST ?? '127.0.0.1', () =>
+  console.log('Forma is listening on port ' + port),
+)
