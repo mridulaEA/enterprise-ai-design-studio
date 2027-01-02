@@ -42,6 +42,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:ui
       - run: npm run check:pages
+      - run: npm run offline
+      - run: docker build --tag forma-studio .
       - if: github.event_name == 'workflow_dispatch' && inputs.publish
         name: Build Rush Hour into dist-pages/rush-hour
         run: |

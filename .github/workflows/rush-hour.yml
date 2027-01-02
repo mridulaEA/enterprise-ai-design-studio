@@ -2,7 +2,9 @@ name: Rush Hour
 
 # Checks every change to the rush-hour folder. Combined site publishing lives in Studio CI (forma.yml) so neither app overwrites the other.
 on:
+  # A branch with a pull request is checked once, through the pull request.
   push:
+    branches: [main]
     paths: ['rush-hour/**', '.github/workflows/rush-hour.yml']
   pull_request:
     paths: ['rush-hour/**', '.github/workflows/rush-hour.yml']
@@ -31,8 +33,17 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: rush-hour/package-lock.json
+          cache-dependency-path: |
+            rush-hour/package-lock.json
+            package-lock.json
       - run: npm ci
       - run: npm run validate
       - run: npm test
-      - run: npm run build
+      # Also builds the site, and fails when it no longer fits in one file.
+      - run: npm run offline
+      # Two tabs, saved versions and replay in a real browser. They use the root project's Playwright.
+      - run: npm ci
+        working-directory: .
+      - run: npx playwright install --with-deps chromium
+        working-directory: .
+      - run: node tests/replay.browser.mjs

@@ -2,8 +2,6 @@ import { condition } from './architecture'
 import { useMemo, useState, useEffect } from 'react'
 import {
   Activity,
-  ArrowLeft,
-  BarChart3,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -14,7 +12,6 @@ import {
   Layers3,
   RefreshCw,
   Settings2,
-  ShieldCheck,
   TriangleAlert,
   Workflow,
 } from 'lucide-react'

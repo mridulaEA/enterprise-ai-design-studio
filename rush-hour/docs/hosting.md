@@ -28,6 +28,8 @@ In this repository two apps share one site, which GitHub serves from the `gh-pag
 
 To update Rush Hour there, run `npm run build` and replace the contents of that folder with the contents of `dist`. Leave the rest of the branch alone, above all `CNAME`, which holds the site's own address, and `.nojekyll`. Then open a pull request to `gh-pages`.
 
+After a release, open both addresses in a browser and look at what each page asks for. The files here ask no other address for anything. A network in front of the site can add a script of its own, such as a visit counter. Switch it off there, or tell your visitors about it.
+
 ### Automated GitHub Pages workflow
 
 `.github/workflows/rush-hour.yml` validates and tests every change to `rush-hour/`. To publish via GitHub Actions instead of a branch:
