@@ -164,6 +164,8 @@ function settings() {
   }
 }
 
+const behindProxy = () => process.env.FORMA_TRUST_PROXY === '1'
+
 function sameOrigin(req) {
   const { host, origin, 'sec-fetch-site': site } = req.headers
   if (site && site !== 'same-origin' && !(site === 'none' && req.method === 'GET')) return false
@@ -176,7 +178,7 @@ function sameOrigin(req) {
         return true
     } catch {}
   }
-  const forwarded = String(req.headers['x-forwarded-proto'] ?? '')
+  const forwarded = String((behindProxy() && req.headers['x-forwarded-proto']) || '')
     .split(',')[0]
     .trim()
     .toLowerCase()
@@ -184,12 +186,16 @@ function sameOrigin(req) {
   return Boolean(host) && origin === scheme + '://' + host
 }
 
+// Anyone can write these headers. They count only when the operator confirms that a proxy in front sets them
+// and removes the ones that callers send. Otherwise each network address has one allowance.
 function principalKey(req) {
-  for (const header of ['x-auth-request-user', 'x-forwarded-user', 'x-amzn-oidc-identity']) {
-    const raw = req.headers[header]
-    if (typeof raw === 'string' && /^[\x21-\x7e]{1,128}$/.test(raw.trim())) return header + ':' + raw.trim()
-  }
-  return 'default'
+  if (behindProxy())
+    for (const header of ['x-auth-request-user', 'x-forwarded-user', 'x-amzn-oidc-identity']) {
+      const raw = req.headers[header]
+      if (typeof raw === 'string' && /^[\x21-\x7e]{1,128}$/.test(raw.trim()))
+        return header + ':' + raw.trim()
+    }
+  return 'address:' + (req.socket.remoteAddress ?? 'unknown')
 }
 
 function exact(value, keys) {

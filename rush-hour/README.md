@@ -20,7 +20,7 @@ npm run dev
 
 Open the address it prints. To make a version you can host anywhere, run `npm run build` and serve the `dist` folder. To make **one file that opens without a server**, run `npm run offline` and open `rush-hour.html`.
 
-The standalone app runs the simulator and stores work in your browser. There is no account, no server and no tracking. Your documents and code are read in the page too. Even so, use made-up inputs unless your organisation allows real ones. One thing can reach out, and only when you ask: give it the address of a public repository, and the page asks GitHub for the files. Simulation, control checks and quality scores run locally.
+The standalone app runs the simulator and stores work in your browser. The app itself has no account, no server and no tracking, though whoever hosts a copy can count its visits. Your documents and code are read in the page too. Even so, use made-up inputs unless your organisation allows real ones. One thing can reach out, and only when you ask: give it the address of a public repository, and the page asks GitHub for the files. Simulation, control checks and quality scores run locally.
 
 ## What is in it
 

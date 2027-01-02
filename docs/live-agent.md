@@ -12,7 +12,7 @@ All three calls run sequentially during one request. The browser receives one co
 
 ## Configure an approved private service
 
-**Place the server behind an authenticated private gateway before enabling live requests.** The adapter checks browser origin and limits volume. It provides no sign-in, tenant isolation or user-specific spending limits. Prevent direct access to the server. Have the gateway enforce membership, per-user and shared quotas, an approved public host and TLS. Preserve that host in `Host`, overwrite `X-Forwarded-Proto` with `https` at TLS termination and preserve the browser’s `Origin`.
+**Place the server behind an authenticated private gateway before enabling live requests.** The adapter checks browser origin and limits volume. It provides no sign-in, tenant isolation or user-specific spending limits. Prevent direct access to the server. Have the gateway enforce membership, per-user and shared quotas, an approved public host and TLS. Preserve that host in `Host`, overwrite `X-Forwarded-Proto` with `https` at TLS termination, set `FORMA_TRUST_PROXY=1` so that the server believes it, and preserve the browser’s `Origin`.
 
 Inject these settings at server start through the deployment secret manager. Keep them out of browser code, build arguments, committed files and request logs.
 
@@ -22,6 +22,7 @@ Inject these settings at server start through the deployment secret manager. Kee
 | `FORMA_AGENT_KEY`      | A restricted server-side bearer token with an explicit spend ceiling and rotation owner.                                                                                                                                                                                      |
 | `FORMA_AGENT_MODEL`    | The model ID exposed in the UI. Use a non-sensitive name of up to 120 characters.                                                                                                                                                                                             |
 | `FORMA_ALLOWED_ORIGIN` | Optional exact public browser origin (for example, `https://studio.example.invalid`) when an enterprise reverse proxy rewrites the upstream `Host` header.                                                                                                                    |
+| `FORMA_TRUST_PROXY`    | Set to `1` only when a proxy in front sets `X-Auth-Request-User`, `X-Forwarded-User` or `X-Amzn-Oidc-Identity` and `X-Forwarded-Proto`, and removes the ones that callers send. Limits then apply to each person. Without it these headers are ignored, and limits apply to each network address. |
 
 Use an OpenAI-compatible gateway supporting system and user messages, JSON object response mode, `max_tokens` and a non-streaming `choices[0].message.content` string. The output limits are 3,000 tokens for architecture, 1,000 for simulation and 600 for review. Allow for repeated input context when budgeting. All calls share a 90-second deadline. Check the service’s data location, retention and logging terms. Restrict server egress to that approved endpoint. Disable prompt and response capture in infrastructure logs.
 

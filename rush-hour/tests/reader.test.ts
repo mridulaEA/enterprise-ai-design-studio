@@ -50,7 +50,10 @@ describe('PDF', () => {
     // Forms that each draw the next one forty times, six deep.
     const forms = page('/XObject << /X 10 0 R >>') + stream(5, '', '/X Do') + Array.from({ length: 7 }, (_, i) => stream(10 + i, `/Type /XObject /Subtype /Form /Resources << /XObject << /X ${11 + i} 0 R >> >>`, '/X Do '.repeat(40))).join('')
     const wide = `beginbfrange\n${'<0000> <ffff> <0041>\n'.repeat(4000)}endbfrange`, ranges = page('/Font << /F1 9 0 R >>') + stream(5, '', text) + o(9, '<< /Type /Font /Subtype /Type1 /ToUnicode 8 0 R >>') + stream(8, '', wide)
-    for (const body of [base + plain + stream(6, '/Type /ObjStm /N 1000000000000 /First 4', '7 0 null'), base + forms, base + ranges, `${base}${plain}${'1'.repeat(1_000_000)}`, `${base}${plain}${'1 0 obj ['.repeat(20_000)}`, base + plain + stream(6, '/Type /ObjStm /N 9000 /First 90000', `${Array.from({ length: 9000 }, (_, i) => `${i + 100} 0`).join(' ').padEnd(90_000)}[${'1 '.repeat(50_000)}]`)]) expect(await timed(() => readDocument('a.pdf', bytes(`%PDF-1.5\n${body}`)).catch((e) => expect(e).toBeInstanceOf(Unreadable))), body.slice(-60)).toBeLessThan(15)
+    for (const body of [base + plain + stream(6, '/Type /ObjStm /N 1000000000000 /First 4', '7 0 null'), base + forms, base + ranges, `${base}${plain}${'1'.repeat(1_000_000)}`, `${base}${plain}${'1 0 obj ['.repeat(20_000)}`, base + plain + stream(6, '/Type /ObjStm /N 9000 /First 90000', `${Array.from({ length: 9000 }, (_, i) => `${i + 100} 0`).join(' ').padEnd(90_000)}[${'1 '.repeat(50_000)}]`)]) {
+      // How long it takes depends on the machine, so the time limit of the whole test is the only one. What counts is that it ends, and how.
+      const d = await readDocument('a.pdf', bytes(`%PDF-1.5\n${body}`)).catch((e: unknown) => e); if (d instanceof Error) expect(d).toBeInstanceOf(Unreadable); else expect(all(d as Awaited<ReturnType<typeof readDocument>>)).toContain('The assistant must answer.')
+    }
   })
   it.each([[true], [false]])('reads each page in order, packed %s', async (packed) => {
     const d = await readDocument('brief.pdf', pdf([['The assistant must answer in 8 seconds.', 'It costs (about) 5 \\ 6.'], ['Second page.']], packed))

@@ -5,7 +5,7 @@ Open an issue for the change, then create a topic branch and a pull request. Lin
 | Change | Start from and target | What to check |
 | --- | --- | --- |
 | Source, tests or documentation | `main` | Run the relevant checks. Forma and Rush Hour each have an `npm run check` command in their own directory. |
-| Published website | `gh-pages` | Start a release branch from the current site. Preserve `.nojekyll`, Forma at the root and Rush Hour under `rush-hour/`. Include the source commit in the PR and verify both paths. |
+| Published website | `gh-pages` | Start a release branch from the current site. Preserve `.nojekyll`, `CNAME` with the site's own address, Forma at the root and Rush Hour under `rush-hour/`. Include the source commit in the PR. Verify both paths, and that neither page asks another address for anything. |
 
 Keep the two histories separate. Only publish built website files on the release branch. Do not push directly to, force-push or delete either long-lived branch.
 

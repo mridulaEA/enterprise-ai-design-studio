@@ -44,7 +44,6 @@ import {
   download,
   type Design,
   type Saved,
-  type Result,
 } from './design'
 import {
   Controls,

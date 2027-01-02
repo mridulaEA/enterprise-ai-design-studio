@@ -2,6 +2,8 @@
 
 Explore an AI architecture, change its workload and investigate why a simulated request failed. Forma includes [112 distinct dependency graphs across 38 industries and domains](docs/architectures.md), with a filter for all **50 reference topics**. Use **Design agents** to revise the selected case or **New design** to start from a fresh requirement.
 
+**[Open the live studio](https://studio.enterpriseaitech.com/)**. [Rush Hour](https://studio.enterpriseaitech.com/rush-hour/) runs beside it and follows single requests through 198 systems under load ([about it](rush-hour/README.md)).
+
 ![Forma design studio showing the architecture, interactive workload and monthly estimate](docs/studio.png)
 
 ## Run locally
@@ -14,7 +16,7 @@ npm run build
 npm start
 ```
 
-Open [the design studio](http://localhost:3000/). The process listens on port 3000 by default. To restrict it to this machine use `HOST=127.0.0.1 npm start`. The server also reads `PORT`. For local UI development use `npm run dev`. The Vite dev server only runs the browser app.
+Open [the design studio](http://localhost:3000/). The process listens on port 3000 and answers only this machine. To let others reach it, put it behind a proxy that signs people in and use `HOST=0.0.0.0 npm start`. The server also reads `PORT`. For local UI development use `npm run dev`. The Vite dev server only runs the browser app.
 
 - **Offline workshop** — `npm run offline` creates `forma-offline.html` in the project root. Open the downloaded file in a browser that allows local scripts. Local file storage varies by browser. Export JSON before closing. Live generation requires the server.
 - **Container** — `docker build -t forma-studio .` then `docker run --rm -p 127.0.0.1:3000:3000 forma-studio`. The final image runs as a non-root user.
@@ -23,7 +25,7 @@ Open [the design studio](http://localhost:3000/). The process listens on port 30
 ## Publish the static workshop on GitHub Pages
 
 1. Run `npm run check:pages` to build `dist-pages/` and test it in Chromium under a project URL. The test checks the files, local planning, reloads, outages and provider comparisons. It blocks and reports unexpected HTTP requests, including calls to the model API. The full `npm run check` also runs this test.
-2. Deploy only the contents of `dist-pages/`, including `.nojekyll`, at the root of the `gh-pages` branch. Keep the `rush-hour/` folder that is already there, because it serves the second app on the same site. A merge into `main` leaves that branch unchanged.
+2. Deploy only the contents of `dist-pages/`, including `.nojekyll` and `CNAME`, at the root of the `gh-pages` branch. Keep the `rush-hour/` folder that is already there, because it serves the second app on the same site. A merge into `main` leaves that branch unchanged.
 3. In the repository's **Settings → Pages**, choose **Deploy from a branch**, **gh-pages** and **/ (root)**. Select **Save**. Check the repository's visibility separately. Hosting a public Pages site from a private repository requires a plan that supports it.
 4. Once GitHub reports a successful deployment, open **Visit site**. Reload the Simulation lab on a saved URL and check that **New design** shows **Browser only**. The local test runs without publishing or changing repository settings.
 

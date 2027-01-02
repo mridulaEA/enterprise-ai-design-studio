@@ -1,7 +1,7 @@
 // Run with npm run check:pages. Exercise the built files at a project URL
 // without starting an API server or sending any test traffic to GitHub.
 import { chromium, expect } from '@playwright/test'
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 
 const root = resolve('dist-pages')
@@ -12,12 +12,14 @@ for (const relative of readdirSync(root, { recursive: true, encoding: 'utf8' }))
   if (name === 'assets') continue
   // Keep source files, source maps and unintended public/ files out of the site.
   expect(name).toMatch(
-    /^(?:index\.html|\.nojekyll|forma\.svg|third-party-notices\.txt|assets\/[\w.-]+\.(?:js|css|woff2))$/,
+    /^(?:index\.html|\.nojekyll|CNAME|forma\.svg|third-party-notices\.txt|assets\/[\w.-]+\.(?:js|css|woff2))$/,
   )
   files.set(base + name, resolve(root, relative))
 }
-for (const name of ['index.html', '.nojekyll', 'forma.svg', 'third-party-notices.txt'])
+for (const name of ['index.html', '.nojekyll', 'CNAME', 'forma.svg', 'third-party-notices.txt'])
   expect(files.has(base + name), 'Missing Pages file ' + name).toBe(true)
+// Without this file, a release would take the site off its own address.
+expect(readFileSync(resolve(root, 'CNAME'), 'utf8').trim()).toBe('studio.enterpriseaitech.com')
 files.set(base, files.get(base + 'index.html')!)
 
 const browser = await chromium.launch({
